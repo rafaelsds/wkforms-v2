@@ -21,7 +21,25 @@ As páginas são servidas **pelo próprio serviço Python**, e o weKnow só exib
 
 ## Instalação
 
-1. Copie a pasta `wkforms-v2` para `C:\Program Files\weKnow\` (ao lado de Client, Server...).
+1. Coloque o projeto em `C:\Program Files\weKnow\wkforms-v2` (ao lado de Client, Server...). Escolha uma das opções, abrindo o **PowerShell como administrador**:
+
+   **a) Sem Git (baixa o ZIP do GitHub):**
+   ```powershell
+   cd "C:\Program Files\weKnow"
+   [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+   Invoke-WebRequest -UseBasicParsing "https://github.com/rafaelsds/wkforms-v2/archive/refs/heads/main.zip" -OutFile wkforms.zip
+   Expand-Archive wkforms.zip -DestinationPath .
+   Rename-Item wkforms-v2-main wkforms-v2
+   Remove-Item wkforms.zip
+   ```
+
+   **b) Com Git instalado (facilita atualizar depois com `git pull`):**
+   ```powershell
+   cd "C:\Program Files\weKnow"
+   git clone https://github.com/rafaelsds/wkforms-v2.git
+   ```
+
+   **c) Manualmente:** copie a pasta `wkforms-v2` de outra máquina (ou do ZIP baixado pelo navegador em *Code → Download ZIP*) para `C:\Program Files\weKnow\`. Se baixou pelo navegador, libere os arquivos com `Get-ChildItem "C:\Program Files\weKnow\wkforms-v2" -Recurse | Unblock-File`.
 2. Rode o `install.bat` **como administrador**. Ele localiza o Python, instala o `duckdb` dentro do projeto (pasta `lib\`, que o serviço carrega independente do usuário que o executa) e, se o `url_publica` do `config.json` estiver com `localhost`, troca pelo IP desta máquina. Se os usuários acessam o servidor por nome ou outro IP, ajuste o `url_publica` à mão.
    - Para conferir: abra `http://<servidor>:5600/api/status`. O item `duckdb` mostra a versão e a pasta carregada, ou o erro real; `python` e `usuario` mostram com qual Python e usuário o serviço está rodando. O console do `start.bat` também mostra isso ao iniciar.
 3. Rode o `start.bat` para iniciar o serviço. Para subir junto com o Windows, rode `ativar_inicializacao.bat` como administrador (cria uma tarefa agendada). Para desfazer, rode `desativar_inicializacao.bat` como administrador (para o serviço e remove a tarefa).
