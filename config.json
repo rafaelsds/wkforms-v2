@@ -1,0 +1,14 @@
+{
+    "host": "0.0.0.0",
+    "porta": 5600,
+    "url_publica": "http://localhost:5600",
+    "altura_iframe": "calc(100vh - 110px)",
+    "altura_iframe_filtros": "calc(100vh - 160px)",
+    "dir_formularios": "formularios",
+    "dir_dados": "dados",
+    "dir_backup": "backup",
+    "csv_delimitador": ";",
+    "csv_encoding": "utf-8-sig",
+    "backups_por_arquivo": 20,
+    "permitir_sql": true
+}

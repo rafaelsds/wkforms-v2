@@ -1,0 +1,572 @@
+"""
+wkforms-v2 - servico de apoio aos formularios do weKnow.
+
+- Serve as paginas HTML (pasta web/) que sao abertas dentro de um iframe no weKnow.
+- Grava/le a configuracao dos formularios (formularios/<id>.json).
+- Grava/le os registros de cada formulario (dados/<id>.csv).
+- Executa as consultas SQL (DuckDB) definidas nos campos (opcoes de select / valor inicial).
+
+Usa apenas a biblioteca padrao do Python (+ duckdb, opcional, para as fontes SQL).
+"""
+
+import csv
+import io
+import json
+import mimetypes
+import os
+import re
+import shutil
+import socket
+import sys
+import threading
+import time
+import traceback
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, unquote, urlparse
+
+# Versao do projeto (exibida no cabecalho das telas e gravada no JSON de cada formulario salvo)
+VERSAO = "2.0.0"
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+# Pacotes instalados pelo install.bat ficam em <projeto>\lib (independe do usuario que roda o servico).
+LIB_DIR = os.path.join(BASE_DIR, "lib")
+if LIB_DIR not in sys.path:
+    sys.path.insert(0, LIB_DIR)
+WEB_DIR = os.path.join(BASE_DIR, "web")
+
+CONFIG_PADRAO = {
+    "host": "0.0.0.0",
+    "porta": 5600,
+    "url_publica": "http://localhost:5600",
+    "dir_formularios": "formularios",
+    "dir_dados": "dados",
+    "dir_backup": "backup",
+    "csv_delimitador": ";",
+    "csv_encoding": "utf-8-sig",
+    "backups_por_arquivo": 20,
+    "permitir_sql": True,
+}
+
+ID_VALIDO = re.compile(r"^[A-Za-z0-9_\-]{1,64}$")
+CAMPO_VALIDO = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
+LIMITE_LINHAS_SQL = 5000
+
+# Uma trava por arquivo evita duas gravacoes simultaneas no mesmo formulario/csv.
+_travas = {}
+_travas_lock = threading.Lock()
+
+
+def trava(chave):
+    with _travas_lock:
+        if chave not in _travas:
+            _travas[chave] = threading.Lock()
+        return _travas[chave]
+
+
+def carregar_config():
+    cfg = dict(CONFIG_PADRAO)
+    caminho = os.path.join(BASE_DIR, "config.json")
+    if os.path.exists(caminho):
+        with open(caminho, encoding="utf-8-sig") as f:
+            cfg.update(json.load(f))
+    for chave in ("dir_formularios", "dir_dados", "dir_backup"):
+        if not os.path.isabs(cfg[chave]):
+            cfg[chave] = os.path.join(BASE_DIR, cfg[chave])
+        os.makedirs(cfg[chave], exist_ok=True)
+    return cfg
+
+
+CFG = carregar_config()
+
+
+class ErroApi(Exception):
+    def __init__(self, status, mensagem):
+        super().__init__(mensagem)
+        self.status = status
+        self.mensagem = mensagem
+
+
+# ---------------------------------------------------------------------------
+# Arquivos
+# ---------------------------------------------------------------------------
+
+def validar_id(id_form):
+    if not id_form or not ID_VALIDO.match(id_form):
+        raise ErroApi(400, "Id inválido. Use apenas letras, números, '_' ou '-' (até 64 caracteres).")
+    return id_form
+
+
+def caminho_form(id_form):
+    return os.path.join(CFG["dir_formularios"], validar_id(id_form) + ".json")
+
+
+def caminho_dados(id_form):
+    return os.path.join(CFG["dir_dados"], validar_id(id_form) + ".csv")
+
+
+def versao_arquivo(caminho):
+    """Identifica a versao do arquivo (para detectar gravacoes concorrentes)."""
+    if not os.path.exists(caminho):
+        return ""
+    st = os.stat(caminho)
+    return f"{st.st_mtime_ns}-{st.st_size}"
+
+
+def gravar_atomico(caminho, conteudo, encoding):
+    tmp = caminho + ".tmp"
+    with open(tmp, "w", encoding=encoding, newline="") as f:
+        f.write(conteudo)
+    os.replace(tmp, caminho)
+
+
+def fazer_backup(caminho, id_form):
+    if not os.path.exists(caminho):
+        return
+    pasta = os.path.join(CFG["dir_backup"], id_form)
+    os.makedirs(pasta, exist_ok=True)
+    nome, ext = os.path.splitext(os.path.basename(caminho))
+    destino = os.path.join(pasta, f"{nome}_{datetime.now():%Y%m%d_%H%M%S_%f}{ext}")
+    shutil.copy2(caminho, destino)
+    # Mantem apenas os N backups mais recentes de cada tipo de arquivo.
+    limite = int(CFG.get("backups_por_arquivo") or 0)
+    if limite > 0:
+        antigos = sorted(
+            (a for a in os.listdir(pasta) if a.endswith(ext)),
+            reverse=True,
+        )[limite:]
+        for a in antigos:
+            try:
+                os.remove(os.path.join(pasta, a))
+            except OSError:
+                pass
+
+
+# ---------------------------------------------------------------------------
+# Formularios
+# ---------------------------------------------------------------------------
+
+def ler_form(id_form):
+    caminho = caminho_form(id_form)
+    if not os.path.exists(caminho):
+        raise ErroApi(404, f"Formulário '{id_form}' não encontrado.")
+    with open(caminho, encoding="utf-8-sig") as f:
+        return json.load(f)
+
+
+def listar_forms():
+    itens = []
+    for nome in sorted(os.listdir(CFG["dir_formularios"])):
+        if not nome.endswith(".json"):
+            continue
+        try:
+            with open(os.path.join(CFG["dir_formularios"], nome), encoding="utf-8-sig") as f:
+                form = json.load(f)
+            itens.append({
+                "id": form.get("id", nome[:-5]),
+                "descricao": form.get("descricao", ""),
+                "campos": len(form.get("campos", [])),
+                "atualizadoEm": form.get("atualizadoEm", ""),
+            })
+        except Exception as e:  # arquivo corrompido nao derruba a lista
+            itens.append({"id": nome[:-5], "descricao": f"[erro ao ler: {e}]", "campos": 0})
+    return itens
+
+
+def validar_form(form, id_url):
+    if not isinstance(form, dict):
+        raise ErroApi(400, "Conteúdo inválido.")
+    id_form = str(form.get("id", "")).strip()
+    if id_form != id_url:
+        raise ErroApi(400, "O id do corpo não confere com o id da URL.")
+    validar_id(id_form)
+    if not str(form.get("descricao", "")).strip():
+        raise ErroApi(400, "Informe a descrição do formulário.")
+    campos = form.get("campos")
+    if not isinstance(campos, list) or not campos:
+        raise ErroApi(400, "O formulário precisa ter ao menos um campo.")
+    vistos = set()
+    for i, c in enumerate(campos, 1):
+        nome = str(c.get("nomeCampo", "")).strip()
+        if not CAMPO_VALIDO.match(nome):
+            raise ErroApi(400, f"Campo {i}: nome do campo CSV '{nome}' inválido (letras, números e '_', iniciando por letra).")
+        if nome.upper() in vistos:
+            raise ErroApi(400, f"Campo '{nome}' está repetido.")
+        vistos.add(nome.upper())
+        if not str(c.get("titulo", "")).strip():
+            raise ErroApi(400, f"Campo '{nome}': informe o título.")
+
+
+def salvar_form(id_form, form):
+    validar_form(form, id_form)
+    def ordem(c):
+        try:
+            return float(c.get("ordem") or 0)
+        except (TypeError, ValueError):
+            return 0
+    form["campos"].sort(key=ordem)
+    form["atualizadoEm"] = datetime.now().isoformat(timespec="seconds")
+    # versao do wkforms que gravou o arquivo (logo apos id/descricao no JSON)
+    form.pop("versao", None)
+    pos = 2 if "descricao" in form else 1
+    itens = list(form.items())
+    itens.insert(min(pos, len(itens)), ("versao", VERSAO))
+    form.clear(); form.update(itens)
+    caminho = caminho_form(id_form)
+    with trava(caminho):
+        versao_cliente = form.pop("_versao", None)
+        if versao_cliente is not None and versao_cliente != versao_arquivo(caminho):
+            raise ErroApi(409, "O formulário foi alterado por outra pessoa desde que foi aberto. Recarregue antes de salvar.")
+        fazer_backup(caminho, id_form)
+        gravar_atomico(caminho, json.dumps(form, ensure_ascii=False, indent=4), "utf-8")
+        versao = versao_arquivo(caminho)
+    # Cria o CSV so com o cabecalho, para que consultas {dados:ID} funcionem antes do 1o registro.
+    csv_path = caminho_dados(id_form)
+    with trava(csv_path):
+        if not os.path.exists(csv_path):
+            buf = io.StringIO()
+            csv.writer(buf, delimiter=CFG["csv_delimitador"], lineterminator="\n").writerow(
+                [c["nomeCampo"] for c in form["campos"]])
+            gravar_atomico(csv_path, buf.getvalue(), CFG["csv_encoding"])
+    return versao
+
+
+def excluir_form(id_form):
+    caminho = caminho_form(id_form)
+    if not os.path.exists(caminho):
+        raise ErroApi(404, f"Formulário '{id_form}' não encontrado.")
+    with trava(caminho):
+        fazer_backup(caminho, id_form)  # exclusao sempre deixa copia no backup
+        os.remove(caminho)
+
+
+# ---------------------------------------------------------------------------
+# Dados (CSV)
+# ---------------------------------------------------------------------------
+
+def ler_dados(id_form):
+    form = ler_form(id_form)
+    caminho = caminho_dados(id_form)
+    colunas_form = [c["nomeCampo"] for c in form.get("campos", [])]
+    linhas, colunas_arquivo = [], []
+    if os.path.exists(caminho):
+        with open(caminho, encoding=CFG["csv_encoding"], newline="") as f:
+            leitor = csv.DictReader(f, delimiter=CFG["csv_delimitador"])
+            colunas_arquivo = leitor.fieldnames or []
+            for linha in leitor:
+                linhas.append({k: (v if v is not None else "") for k, v in linha.items() if k is not None})
+    extras = [c for c in colunas_arquivo if c not in colunas_form]
+    return {
+        "colunas": colunas_form + extras,
+        "colunasExtras": extras,
+        "linhas": linhas,
+        "versao": versao_arquivo(caminho),
+    }
+
+
+def salvar_dados(id_form, corpo):
+    form = ler_form(id_form)
+    linhas = corpo.get("linhas")
+    if not isinstance(linhas, list):
+        raise ErroApi(400, "Envie 'linhas' como lista.")
+    colunas = [c["nomeCampo"] for c in form.get("campos", [])]
+    # Colunas que existem no CSV mas sairam do formulario sao preservadas.
+    for linha in linhas:
+        for k in linha:
+            if k not in colunas and not k.startswith("_"):
+                colunas.append(k)
+
+    obrigatorios = [c for c in form["campos"] if c.get("obrigatorio")]
+    for n, linha in enumerate(linhas, 1):
+        for c in obrigatorios:
+            if str(linha.get(c["nomeCampo"], "")).strip() == "":
+                raise ErroApi(400, f"Linha {n}: o campo '{c['titulo']}' é obrigatório.")
+
+    buf = io.StringIO()
+    escritor = csv.writer(buf, delimiter=CFG["csv_delimitador"], lineterminator="\n")
+    escritor.writerow(colunas)
+    for linha in linhas:
+        escritor.writerow(["" if linha.get(c) is None else str(linha.get(c)) for c in colunas])
+
+    caminho = caminho_dados(id_form)
+    with trava(caminho):
+        versao_cliente = corpo.get("versao")
+        if versao_cliente is not None and versao_cliente != versao_arquivo(caminho):
+            raise ErroApi(409, "Os dados foram alterados por outra pessoa desde que foram carregados. Recarregue a página antes de salvar.")
+        fazer_backup(caminho, id_form)
+        gravar_atomico(caminho, buf.getvalue(), CFG["csv_encoding"])
+        return {"versao": versao_arquivo(caminho), "linhas": len(linhas)}
+
+
+# ---------------------------------------------------------------------------
+# SQL (DuckDB)
+# ---------------------------------------------------------------------------
+
+def _sql_literal(texto):
+    return "'" + texto.replace("'", "''") + "'"
+
+
+def preparar_sql(sql):
+    """Valida o SQL e troca os atalhos {dados:ID} / {form:ID} pelo read_csv do arquivo."""
+    sql = (sql or "").strip().rstrip(";").strip()
+    if not sql:
+        raise ErroApi(400, "SQL vazio.")
+    if ";" in sql:
+        raise ErroApi(400, "Informe apenas um comando SQL.")
+    if not re.match(r"^(select|with|from|values)\b", sql, re.IGNORECASE):
+        raise ErroApi(400, "Somente consultas (SELECT / WITH / FROM) são permitidas.")
+    if re.search(r"\b(copy|attach|install|load|export|import|pragma|create|insert|update|delete|drop|alter)\b", sql, re.IGNORECASE):
+        raise ErroApi(400, "Comando não permitido na consulta.")
+
+    def trocar(m):
+        id_ref = m.group(2)
+        caminho = caminho_dados(id_ref)
+        if not os.path.exists(caminho):
+            raise ErroApi(400, f"Não há dados gravados para o formulário '{id_ref}'.")
+        return (
+            f"read_csv({_sql_literal(caminho)}, delim={_sql_literal(CFG['csv_delimitador'])}, "
+            f"header=true, all_varchar=true)"
+        )
+
+    return re.sub(r"\{(dados|form):([A-Za-z0-9_\-]+)\}", trocar, sql)
+
+
+def usuario_atual():
+    try:
+        import getpass
+        return getpass.getuser()
+    except Exception:
+        return "?"
+
+
+def carregar_duckdb():
+    """Importa o duckdb; se falhar, explica qual Python/usuario esta rodando o servico e o erro real."""
+    try:
+        import duckdb
+        return duckdb
+    except Exception as e:  # ImportError, DLL ausente etc.
+        import importlib
+        importlib.invalidate_caches()
+        try:
+            import duckdb  # tenta de novo (ex.: instalado em lib/ depois que o servico subiu)
+            return duckdb
+        except Exception:
+            pass
+        raise ErroApi(500,
+            f"Não foi possível carregar o duckdb no Python do serviço. Erro: {type(e).__name__}: {e}. "
+            f"Python: {sys.executable} | usuário: {usuario_atual()}. "
+            f"Solução: no servidor, rode o install.bat como administrador (instala o duckdb em {LIB_DIR}) "
+            f"e reinicie o serviço.")
+
+
+def info_duckdb():
+    try:
+        d = carregar_duckdb()
+        return {"ok": True, "versao": getattr(d, "__version__", "?"), "local": os.path.dirname(getattr(d, "__file__", "") or "")}
+    except ErroApi as e:
+        return {"ok": False, "erro": e.mensagem}
+
+
+def executar_sql(sql, params=None):
+    if not CFG.get("permitir_sql", True):
+        raise ErroApi(403, "Consultas SQL estão desabilitadas no config.json.")
+    duckdb = carregar_duckdb()
+    sql = preparar_sql(sql)
+    # Parametros nomeados ($NOME) usados no SQL recebem o valor enviado pela pagina.
+    usados = set(re.findall(r"\$([A-Za-z_][A-Za-z0-9_]*)", sql))
+    valores = {k: (params or {}).get(k) for k in usados}
+    con = duckdb.connect(":memory:")
+    try:
+        cur = con.execute(sql, valores) if valores else con.execute(sql)
+        colunas = [d[0] for d in cur.description]
+        linhas = cur.fetchmany(LIMITE_LINHAS_SQL)
+    except Exception as e:
+        raise ErroApi(400, f"Erro no SQL: {e}")
+    finally:
+        con.close()
+
+    def norm(v):
+        if v is None:
+            return ""
+        if hasattr(v, "isoformat"):
+            return v.isoformat()
+        return v if isinstance(v, (int, float, bool, str)) else str(v)
+
+    return {"colunas": colunas, "linhas": [[norm(v) for v in l] for l in linhas]}
+
+
+def sql_do_campo(id_form, nome_campo, tipo, params):
+    """Executa o SQL salvo na configuracao do campo (a pagina de registros nao envia SQL livre)."""
+    form = ler_form(id_form)
+    campo = next((c for c in form.get("campos", []) if c.get("nomeCampo") == nome_campo), None)
+    if not campo:
+        raise ErroApi(404, f"Campo '{nome_campo}' não existe no formulário.")
+    defs = (campo.get("definicoes") or {}).get(tipo) or {}
+    if defs.get("fonte") != "sql":
+        raise ErroApi(400, f"O campo '{nome_campo}' não usa SQL em '{tipo}'.")
+    return executar_sql(defs.get("valor", ""), params)
+
+
+# ---------------------------------------------------------------------------
+# HTTP
+# ---------------------------------------------------------------------------
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "wkforms-v2"
+
+    def log_message(self, fmt, *args):
+        sys.stdout.write(f"[{datetime.now():%d/%m %H:%M:%S}] {self.address_string()} {fmt % args}\n")
+
+    # -- respostas --------------------------------------------------------
+    def _cors(self):
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+
+    def _json(self, status, dados):
+        corpo = json.dumps(dados, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(corpo)))
+        self.send_header("Cache-Control", "no-store")
+        self._cors()
+        self.end_headers()
+        self.wfile.write(corpo)
+
+    def _corpo_json(self):
+        tamanho = int(self.headers.get("Content-Length") or 0)
+        if tamanho > 50 * 1024 * 1024:
+            raise ErroApi(413, "Conteúdo muito grande.")
+        bruto = self.rfile.read(tamanho) if tamanho else b"{}"
+        try:
+            return json.loads(bruto.decode("utf-8-sig") or "{}")
+        except json.JSONDecodeError:
+            raise ErroApi(400, "JSON inválido.")
+
+    def _estatico(self, caminho_url):
+        rel = unquote(caminho_url).lstrip("/") or "index.html"
+        caminho = os.path.normpath(os.path.join(WEB_DIR, rel))
+        if not caminho.startswith(WEB_DIR) or not os.path.isfile(caminho):
+            return self._json(404, {"erro": "Não encontrado."})
+        with open(caminho, "rb") as f:
+            conteudo = f.read()
+        tipo = mimetypes.guess_type(caminho)[0] or "application/octet-stream"
+        if tipo.startswith("text/") or tipo in ("application/javascript", "application/json"):
+            tipo += "; charset=utf-8"
+        self.send_response(200)
+        self.send_header("Content-Type", tipo)
+        self.send_header("Content-Length", str(len(conteudo)))
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        self.wfile.write(conteudo)
+
+    # -- roteamento -------------------------------------------------------
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self._cors()
+        self.end_headers()
+
+    def do_GET(self):
+        self._rotear("GET")
+
+    def do_POST(self):
+        self._rotear("POST")
+
+    def do_DELETE(self):
+        self._rotear("DELETE")
+
+    def _rotear(self, metodo):
+        url = urlparse(self.path)
+        partes = [unquote(p) for p in url.path.strip("/").split("/") if p]
+        try:
+            if not partes or partes[0] != "api":
+                if metodo != "GET":
+                    raise ErroApi(405, "Método não permitido.")
+                return self._estatico(url.path)
+
+            rota = partes[1:]
+            if rota == ["status"]:
+                return self._json(200, {
+                    "ok": True, "versao": VERSAO, "hora": datetime.now().isoformat(timespec="seconds"),
+                    "dirDados": CFG["dir_dados"], "delimitador": CFG["csv_delimitador"],
+                    "python": sys.executable, "usuario": usuario_atual(), "duckdb": info_duckdb(),
+                })
+
+            if rota[:1] == ["forms"]:
+                if len(rota) == 1 and metodo == "GET":
+                    return self._json(200, listar_forms())
+                if len(rota) == 2:
+                    id_form = rota[1]
+                    if metodo == "GET":
+                        form = ler_form(id_form)
+                        form["_versao"] = versao_arquivo(caminho_form(id_form))
+                        return self._json(200, form)
+                    if metodo == "POST":
+                        versao = salvar_form(id_form, self._corpo_json())
+                        return self._json(200, {"ok": True, "id": id_form, "versao": versao})
+                    if metodo == "DELETE":
+                        excluir_form(id_form)
+                        return self._json(200, {"ok": True})
+
+            if rota[:1] == ["dados"] and len(rota) == 2:
+                if metodo == "GET":
+                    return self._json(200, ler_dados(rota[1]))
+                if metodo == "POST":
+                    return self._json(200, {"ok": True, **salvar_dados(rota[1], self._corpo_json())})
+
+            # /api/sql/<form>/<campo>/<opcoes|valorInicial>  (usa o SQL salvo no campo)
+            if rota[:1] == ["sql"] and len(rota) == 4 and rota[3] in ("opcoes", "valorInicial"):
+                params = {k: v[0] for k, v in parse_qs(url.query).items()}
+                if metodo == "POST":
+                    params.update(self._corpo_json().get("params") or {})
+                return self._json(200, sql_do_campo(rota[1], rota[2], rota[3], params))
+
+            # /api/sql/testar  (usado pela tela de cadastro para testar o SQL antes de salvar)
+            if rota == ["sql", "testar"] and metodo == "POST":
+                corpo = self._corpo_json()
+                return self._json(200, executar_sql(corpo.get("sql", ""), corpo.get("params")))
+
+            raise ErroApi(404, "Rota não encontrada.")
+        except ErroApi as e:
+            self._json(e.status, {"erro": e.mensagem})
+        except Exception as e:
+            traceback.print_exc()
+            self._json(500, {"erro": f"Erro interno: {e}"})
+
+
+class ServidorDuplo(ThreadingHTTPServer):
+    """Escuta em IPv4 e IPv6 ao mesmo tempo (evita atraso de ~2s no 'localhost' do Windows)."""
+    address_family = socket.AF_INET6
+    daemon_threads = True
+
+    def server_bind(self):
+        self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+        super().server_bind()
+
+
+def main():
+    host, porta = CFG["host"], int(CFG["porta"])
+    if host in ("0.0.0.0", "::", "") and socket.has_ipv6:
+        servidor = ServidorDuplo(("::", porta), Handler)
+    else:
+        servidor = ThreadingHTTPServer((host, porta), Handler)
+        servidor.daemon_threads = True
+    print("=" * 60)
+    print(f" wkforms-v2 rodando em http://{CFG['host']}:{CFG['porta']}")
+    print(f" URL publica (iframe): {CFG['url_publica']}")
+    print(f" Formularios: {CFG['dir_formularios']}")
+    print(f" Dados:       {CFG['dir_dados']}")
+    print(f" Python:      {sys.executable} (usuario: {usuario_atual()})")
+    dk = info_duckdb()
+    print(f" duckdb:      {dk['versao'] + ' em ' + dk['local'] if dk['ok'] else 'NAO CARREGOU -> ' + dk['erro']}")
+    print("=" * 60)
+    try:
+        servidor.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        servidor.server_close()
+
+
+if __name__ == "__main__":
+    main()

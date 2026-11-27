@@ -1,0 +1,38 @@
+@echo off
+REM Instala as dependencias do wkforms-v2 (duckdb) DENTRO da pasta do projeto: <projeto>\lib
+REM Assim o servico enxerga o duckdb seja qual for o usuario que o executa (SYSTEM, tarefa agendada, outro login).
+REM Execute como ADMINISTRADOR quando o projeto estiver em C:\Program Files.
+call "%~dp0dir_python.bat" || exit /b 1
+set "LIB_DIR=%~dp0lib"
+
+net session >nul 2>&1
+if errorlevel 1 (
+    echo.
+    echo AVISO: nao esta rodando como administrador.
+    echo Se a pasta do projeto estiver em "C:\Program Files", a instalacao pode falhar.
+    echo Clique com o botao direito no install.bat e escolha "Executar como administrador".
+    echo.
+)
+
+echo ======================================
+echo  Instalando duckdb em "%LIB_DIR%"
+echo ======================================
+"%PYTHON_PATH%" -m pip install --upgrade --no-warn-script-location --target "%LIB_DIR%" duckdb
+if errorlevel 1 (
+    echo.
+    echo ERRO na instalacao do duckdb. Verifique a conexao com a internet e se esta como administrador.
+    pause
+    exit /b 1
+)
+
+echo.
+echo Verificando (ignorando pacotes do usuario, como o servico faria):
+"%PYTHON_PATH%" -s -c "import sys; sys.path.insert(0, r'%LIB_DIR%'); import duckdb; print('duckdb', duckdb.__version__, 'em', duckdb.__file__)"
+if errorlevel 1 (
+    echo ERRO: o duckdb foi instalado mas nao carregou. Veja a mensagem acima.
+    pause
+    exit /b 1
+)
+echo.
+echo Instalacao concluida. Reinicie o servico (start.bat ou desativar/ativar_inicializacao.bat).
+pause

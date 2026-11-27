@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>wkforms - Registros</title>
+  <link rel="stylesheet" href="css/wkforms.css">
+</head>
+<body>
+  <div class="app">
+    <div class="barra" style="padding-right:100px">
+      <a class="btn oculto" id="lnkVoltar" title="Voltar ao cadastro do formulário"></a>
+      <div class="titulo-versao">
+        <h1 id="titulo">Carregando...</h1>
+        <span class="versao-app"></span>
+      </div>
+      <button class="btn primario" id="btnNovo"></button>
+      <button class="btn primario" id="btnSalvar"></button>
+      <button class="btn" id="btnRecarregar"></button>
+      <span class="info" id="infoAlterado"></span>
+      <span class="espaco"></span>
+      <input id="txtBusca" type="search" placeholder="Pesquisar..." style="width:220px">
+    </div>
+
+    <div class="conteudo" style="padding:0">
+      <div class="tabela-wrap" style="border:0; border-radius:0; min-height:100%">
+        <table class="grade" id="grade">
+          <thead></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="rodape">
+      <span id="infoTotal"></span>
+      <span class="espaco"></span>
+      <button class="btn icone pequeno" id="btnPagAnt" title="Página anterior">&lsaquo;</button>
+      <span id="infoPagina"></span>
+      <button class="btn icone pequeno" id="btnPagProx" title="Próxima página">&rsaquo;</button>
+    </div>
+  </div>
+
+  <script src="js/wkforms-comum.js"></script>
+  <script src="js/wkforms-registro.js"></script>
+</body>
+</html>

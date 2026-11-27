@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>wkforms - Cadastro de formulário</title>
+  <link rel="stylesheet" href="css/wkforms.css">
+</head>
+<body>
+  <div class="app">
+    <div class="barra" style="padding-right:100px">
+      <div class="titulo-versao">
+        <h1>Cadastro de formulário</h1>
+        <span class="versao-app"></span>
+      </div>
+      <select id="selForm" title="Abrir formulário existente" style="min-width:260px"></select>
+      <button class="btn" id="btnNovoForm"></button>
+      <button class="btn primario" id="btnSalvar"></button>
+      <button class="btn" id="btnDuplicar" title="Criar um novo formulário com a mesma configuração"></button>
+      <button class="btn perigo" id="btnExcluirForm"></button>
+      <button class="btn" id="btnSql" title="SQL DuckDB para ler os registros no weKnow"></button>
+      <button class="btn" id="btnRegistros"></button>
+      <span class="espaco"></span>
+      <span class="info" id="infoAlterado"></span>
+    </div>
+
+    <div class="conteudo">
+      <div class="painel">
+        <h2>Formulário</h2>
+        <div class="linha-campos">
+          <div class="grupo" style="width:180px">
+            <label class="rotulo" for="txtId">Id</label>
+            <input id="txtId" readonly tabindex="-1" style="font-family:Consolas,monospace" title="Gerado automaticamente (AAAAMMDDHHMMSS)">
+          </div>
+          <div class="grupo" style="flex:1; min-width:260px">
+            <label class="rotulo" for="txtDescricao">Descrição</label>
+            <input id="txtDescricao" maxlength="200" placeholder="ex.: Cadastro de metas por setor">
+          </div>
+          <div class="grupo" style="width:150px">
+            <label class="rotulo" for="txtPorPagina">Registros por página</label>
+            <input id="txtPorPagina" type="number" min="0" max="100000" step="1" value="0" title="0 = todos os registros numa página só">
+          </div>
+        </div>
+        <div class="ajuda" id="ajudaId"></div>
+      </div>
+
+      <div class="painel" style="padding:0">
+        <div class="barra" style="border-radius:8px 8px 0 0">
+          <h1 style="font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--texto-suave)">Campos</h1>
+          <span class="espaco"></span>
+          <button class="btn" id="btnAddCampo"></button>
+        </div>
+        <div class="tabela-wrap" style="border:0; border-radius:0 0 8px 8px">
+          <table class="grade" id="gradeCampos">
+            <thead>
+              <tr>
+                <th style="width:70px">Ordem</th>
+                <th>Título</th>
+                <th>Nome do campo (CSV)</th>
+                <th style="width:150px">Tipo input</th>
+                <th style="width:130px">Tipo dado</th>
+                <th style="width:95px">Largura px</th>
+                <th class="centro" style="width:80px">Obrigatório</th>
+                <th>Definições</th>
+                <th style="width:1%"></th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/wkforms-comum.js"></script>
+  <script src="js/wkforms-form.js"></script>
+</body>
+</html>

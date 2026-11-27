@@ -1,0 +1,9 @@
+# dependencias instaladas pelo install.bat
+lib/
+__pycache__/
+*.tmp
+
+# dados do servidor (criados automaticamente pelo servico; nao versionar)
+dados/
+formularios/
+backup/
