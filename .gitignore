@@ -7,3 +7,6 @@ __pycache__/
 dados/
 formularios/
 backup/
+
+# arquivos gerados pelo weKnow
+wkdata/
