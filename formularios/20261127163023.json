@@ -1,0 +1,172 @@
+{
+    "id": "20261127163023",
+    "descricao": "Metas por setor",
+    "versao": "2.0.0",
+    "definicoes": {
+        "porPagina": 50
+    },
+    "campos": [
+        {
+            "ordem": 1,
+            "titulo": "Dt. Inicial",
+            "nomeCampo": "DT_INICIAL",
+            "tipoInput": "date",
+            "tipoDado": "data",
+            "obrigatorio": true,
+            "definicoes": {
+                "valorInicial": {
+                    "fonte": "js",
+                    "valor": "inicioMes()"
+                },
+                "opcoes": {
+                    "fonte": "lista",
+                    "valor": "",
+                    "formId": "",
+                    "campoValor": "",
+                    "campoLabel": ""
+                },
+                "somenteLeitura": false,
+                "oculto": false,
+                "unico": false,
+                "largura": "",
+                "casasDecimais": "",
+                "placeholder": ""
+            }
+        },
+        {
+            "ordem": 2,
+            "titulo": "Dt. Final",
+            "nomeCampo": "DT_FINAL",
+            "tipoInput": "date",
+            "tipoDado": "data",
+            "obrigatorio": true,
+            "definicoes": {
+                "valorInicial": {
+                    "fonte": "js",
+                    "valor": "fimMes()"
+                },
+                "opcoes": {
+                    "fonte": "lista",
+                    "valor": "",
+                    "formId": "",
+                    "campoValor": "",
+                    "campoLabel": ""
+                },
+                "somenteLeitura": false,
+                "oculto": false,
+                "unico": false,
+                "largura": "",
+                "casasDecimais": "",
+                "placeholder": ""
+            }
+        },
+        {
+            "ordem": 3,
+            "titulo": "Setor",
+            "nomeCampo": "CD_SETOR",
+            "tipoInput": "select",
+            "tipoDado": "inteiro",
+            "obrigatorio": true,
+            "definicoes": {
+                "valorInicial": {
+                    "fonte": "nenhum",
+                    "valor": ""
+                },
+                "opcoes": {
+                    "fonte": "form",
+                    "valor": "",
+                    "formId": "20261127163043",
+                    "campoValor": "CD_SETOR",
+                    "campoLabel": "DS_SETOR"
+                },
+                "somenteLeitura": false,
+                "oculto": false,
+                "unico": false,
+                "largura": "",
+                "casasDecimais": "",
+                "placeholder": ""
+            }
+        },
+        {
+            "ordem": 4,
+            "titulo": "Tipo",
+            "nomeCampo": "TP_META",
+            "tipoInput": "select",
+            "tipoDado": "texto",
+            "obrigatorio": false,
+            "definicoes": {
+                "valorInicial": {
+                    "fonte": "fixo",
+                    "valor": "F"
+                },
+                "opcoes": {
+                    "fonte": "lista",
+                    "valor": "F=Faturamento\nA=Atendimentos",
+                    "formId": "",
+                    "campoValor": "",
+                    "campoLabel": ""
+                },
+                "somenteLeitura": false,
+                "oculto": false,
+                "unico": false,
+                "largura": "",
+                "casasDecimais": "",
+                "placeholder": ""
+            }
+        },
+        {
+            "ordem": 5,
+            "titulo": "Valor",
+            "nomeCampo": "VL_META",
+            "tipoInput": "number",
+            "tipoDado": "decimal",
+            "obrigatorio": true,
+            "definicoes": {
+                "valorInicial": {
+                    "fonte": "nenhum",
+                    "valor": ""
+                },
+                "opcoes": {
+                    "fonte": "lista",
+                    "valor": "",
+                    "formId": "",
+                    "campoValor": "",
+                    "campoLabel": ""
+                },
+                "somenteLeitura": false,
+                "oculto": false,
+                "unico": false,
+                "largura": "",
+                "casasDecimais": 2,
+                "placeholder": ""
+            }
+        },
+        {
+            "ordem": 6,
+            "titulo": "Ativo",
+            "nomeCampo": "IE_ATIVO",
+            "tipoInput": "checkbox",
+            "tipoDado": "booleano",
+            "definicoes": {
+                "valorInicial": {
+                    "fonte": "fixo",
+                    "valor": "true"
+                },
+                "opcoes": {
+                    "fonte": "lista",
+                    "valor": "",
+                    "formId": "",
+                    "campoValor": "",
+                    "campoLabel": ""
+                },
+                "somenteLeitura": false,
+                "oculto": false,
+                "unico": false,
+                "largura": "",
+                "casasDecimais": "",
+                "placeholder": ""
+            }
+        }
+    ],
+    "atualizadoEm": "2026-11-27T16:43:22"
+}

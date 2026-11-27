@@ -4,9 +4,12 @@ __pycache__/
 *.tmp
 
 # dados do servidor (criados automaticamente pelo servico; nao versionar)
-dados/
-formularios/
 backup/
+formularios/*
+dados/*
 
-# arquivos gerados pelo weKnow
-wkdata/
+# ...exceto os formularios de exemplo usados pelos paineis do wkdata/5.2.240.wkdata
+!formularios/20261127163043.json
+!dados/20261127163043.csv
+!formularios/20261127163023.json
+!dados/20261127163023.csv

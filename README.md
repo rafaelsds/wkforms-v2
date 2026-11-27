@@ -22,16 +22,16 @@ As páginas são servidas **pelo próprio serviço Python**, e o weKnow só exib
 ## Instalação
 
 1. Copie a pasta `wkforms-v2` para `C:\Program Files\weKnow\` (ao lado de Client, Server...).
-2. Confira o caminho do Python em `dir_python.bat`. Ele procura primeiro a pasta `Python` um nível acima do wkforms (ex.: `C:\Program Files\weKnow\Python`).
-3. Edite o `config.json`, principalmente o campo **`url_publica`**: é o endereço que o **navegador do usuário** usa para chegar no serviço (ex.: `http://192.168.0.10:5600` ou `http://servidor-weknow:5600`). `localhost` só funciona quando o navegador roda no próprio servidor. Se o `url_publica` estiver com `localhost`, o `install.bat` troca automaticamente pelo IP desta máquina (o da placa de rede principal), mantendo a porta. Se os usuários acessam o servidor por outro IP ou por nome, ajuste depois à mão. Para rodar só esse ajuste: `python server.py --configurar-url`.
-4. Rode o `install.bat` **como administrador**. Ele instala o `duckdb` dentro do projeto, na pasta `lib\`, e o serviço carrega de lá. Assim funciona qualquer que seja o usuário que roda o serviço (SYSTEM pela tarefa agendada, outro login etc.). Um `pip install duckdb` comum, sem admin, vai para a pasta do usuário (`AppData\Roaming\Python`) e o serviço rodando com outro usuário não o enxerga.
+2. Rode o `install.bat` **como administrador**. Ele localiza o Python, instala o `duckdb` dentro do projeto (pasta `lib\`, que o serviço carrega independente do usuário que o executa) e, se o `url_publica` do `config.json` estiver com `localhost`, troca pelo IP desta máquina. Se os usuários acessam o servidor por nome ou outro IP, ajuste o `url_publica` à mão.
    - Para conferir: abra `http://<servidor>:5600/api/status`. O item `duckdb` mostra a versão e a pasta carregada, ou o erro real; `python` e `usuario` mostram com qual Python e usuário o serviço está rodando. O console do `start.bat` também mostra isso ao iniciar.
-5. Rode o `start.bat` para iniciar o serviço. Para subir junto com o Windows, rode `ativar_inicializacao.bat` como administrador (cria uma tarefa agendada). Para desfazer, rode `desativar_inicializacao.bat` como administrador (para o serviço e remove a tarefa).
-6. Libere a porta no firewall do servidor (ex.: `5600/TCP`).
-7. No weKnow, crie os painéis com os SQLs da pasta `sql/`:
-   - `01_cadastro_formulario.sql`: tela de cadastro de formulários;
-   - `02_registros.sql`: tela de registros (parâmetro `:ID_FORM`);
-   - `03_consultar_dados.sql`: exemplo de leitura dos CSVs em outros painéis.
+3. Rode o `start.bat` para iniciar o serviço. Para subir junto com o Windows, rode `ativar_inicializacao.bat` como administrador (cria uma tarefa agendada). Para desfazer, rode `desativar_inicializacao.bat` como administrador (para o serviço e remove a tarefa).
+4. Libere a porta no firewall do servidor (ex.: `5600/TCP`).
+5. No weKnow, importe o arquivo `wkdata\5.2.240.wkdata` para criar os painéis de exemplo, na pasta **WK Forms v2**:
+   - **1 - Geração de Fórmulario**: tela de cadastro de formulários;
+   - **2 - Cadastro Setor**: tela de registros do cadastro de setores;
+   - **3 - Cadastro Meta Setor**: tela de registros das metas por setor.
+
+   Os SQLs desses painéis também estão na pasta `sql/` (`01_cadastro_formulario.sql`, `02_registros.sql` e `03_consultar_dados.sql`, este com um exemplo de leitura dos CSVs em outros painéis).
 
 > **HTTPS:** se o weKnow for acessado por `https://`, o navegador bloqueia um iframe `http://` (conteúdo misto). Nesse caso, publique o serviço atrás do Apache com HTTPS (proxy reverso) e ajuste `url_publica`.
 
@@ -80,8 +80,13 @@ As páginas são servidas **pelo próprio serviço Python**, e o weKnow só exib
 - Tem pesquisa, ordenação por coluna e paginação ("Registros por página" = 0 mostra todos, sem paginar).
 - Se outra pessoa salvou nesse meio-tempo, o salvamento é recusado (HTTP 409) para não sobrescrever o trabalho dela.
 
+## Exemplos incluídos
+Usados pelos painéis 2 e 3 do `wkdata\5.2.240.wkdata`:
+- `20261127163043` **Cadastro de Setores**: `CD_SETOR` (código por SQL `max+1`, único) e `DS_SETOR`.
+- `20261127163023` **Metas por setor**: datas de início/fim do mês, setor vindo do Cadastro de Setores, tipo em lista fixa, valor decimal e ativo (checkbox).
+
 ## Pastas de dados
-`formularios/`, `dados/` e `backup/` são criadas automaticamente pelo serviço e **não vão para o Git** (ver `.gitignore`), pois guardam os formulários e registros de cada servidor. A pasta `lib/` (duckdb instalado pelo `install.bat`) também fica fora.
+`formularios/`, `dados/` e `backup/` são criadas automaticamente pelo serviço e **não vão para o Git** (ver `.gitignore`), pois guardam os formulários e registros de cada servidor. As únicas exceções são os dois formulários de exemplo acima. A pasta `lib/` (duckdb instalado pelo `install.bat`) também fica fora.
 
 ## API
 

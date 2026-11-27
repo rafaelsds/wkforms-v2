@@ -1,0 +1,65 @@
+{
+    "id": "20261127163043",
+    "descricao": "Cadastro de Setores",
+    "versao": "2.0.0",
+    "definicoes": {
+        "porPagina": 50
+    },
+    "campos": [
+        {
+            "ordem": 1,
+            "titulo": "Código",
+            "nomeCampo": "CD_SETOR",
+            "tipoInput": "number",
+            "tipoDado": "inteiro",
+            "obrigatorio": true,
+            "definicoes": {
+                "valorInicial": {
+                    "fonte": "sql",
+                    "valor": "select coalesce(max(cast(CD_SETOR as int)),0)+1 from {dados:20261127163043}"
+                },
+                "opcoes": {
+                    "fonte": "lista",
+                    "valor": "",
+                    "formId": "",
+                    "campoValor": "",
+                    "campoLabel": ""
+                },
+                "somenteLeitura": false,
+                "oculto": false,
+                "unico": true,
+                "largura": "",
+                "casasDecimais": "",
+                "placeholder": ""
+            }
+        },
+        {
+            "ordem": 2,
+            "titulo": "Descrição",
+            "nomeCampo": "DS_SETOR",
+            "tipoInput": "text",
+            "tipoDado": "texto",
+            "obrigatorio": true,
+            "definicoes": {
+                "valorInicial": {
+                    "fonte": "nenhum",
+                    "valor": ""
+                },
+                "opcoes": {
+                    "fonte": "lista",
+                    "valor": "",
+                    "formId": "",
+                    "campoValor": "",
+                    "campoLabel": ""
+                },
+                "somenteLeitura": false,
+                "oculto": false,
+                "unico": false,
+                "largura": "",
+                "casasDecimais": "",
+                "placeholder": ""
+            }
+        }
+    ],
+    "atualizadoEm": "2026-11-27T16:34:16"
+}
