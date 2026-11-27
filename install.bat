@@ -34,5 +34,11 @@ if errorlevel 1 (
     exit /b 1
 )
 echo.
+echo ======================================
+echo  Ajustando url_publica do config.json
+echo  (se estiver com localhost, troca pelo IP desta maquina)
+echo ======================================
+"%PYTHON_PATH%" -s "%~dp0server.py" --configurar-url
+echo.
 echo Instalacao concluida. Reinicie o servico (start.bat ou desativar/ativar_inicializacao.bat).
 pause

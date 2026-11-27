@@ -568,5 +568,53 @@ def main():
         servidor.server_close()
 
 
+def ip_da_maquina():
+    """IP da placa de rede usada para sair da maquina (rota padrao). Nenhum pacote e enviado."""
+    candidatos = []
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("8.8.8.8", 80))
+            candidatos.append(s.getsockname()[0])
+    except OSError:
+        pass
+    try:
+        candidatos += socket.gethostbyname_ex(socket.gethostname())[2]
+    except OSError:
+        pass
+    for ip in candidatos:
+        if ip and not ip.startswith(("127.", "0.", "169.254.")):
+            return ip
+    return None
+
+
+def configurar_url_publica():
+    """Usado pelo install.bat: se o url_publica do config.json aponta para localhost,
+    troca pelo IP desta maquina (mantendo protocolo, porta e caminho)."""
+    caminho = os.path.join(BASE_DIR, "config.json")
+    if not os.path.exists(caminho):
+        print("config.json nao encontrado; nada a ajustar.")
+        return 0
+    with open(caminho, encoding="utf-8-sig") as f:
+        cfg = json.load(f)
+    url = str(cfg.get("url_publica") or "http://localhost:%s" % cfg.get("porta", CONFIG_PADRAO["porta"]))
+    u = urlparse(url)
+    if (u.hostname or "").lower() not in ("localhost", "127.0.0.1", "::1"):
+        print(f"url_publica mantida: {url}")
+        return 0
+    ip = ip_da_maquina()
+    if not ip:
+        print(f"Nao foi possivel descobrir o IP desta maquina. url_publica mantida: {url}")
+        return 0
+    porta = u.port or cfg.get("porta", CONFIG_PADRAO["porta"])
+    nova = f"{u.scheme or 'http'}://{ip}:{porta}{u.path.rstrip('/')}"
+    cfg["url_publica"] = nova
+    gravar_atomico(caminho, json.dumps(cfg, ensure_ascii=False, indent=4) + "\n", "utf-8")
+    print(f"url_publica atualizada: {url}  ->  {nova}")
+    print("Se os usuarios acessam o servidor por outro IP ou nome, ajuste o url_publica no config.json.")
+    return 0
+
+
 if __name__ == "__main__":
+    if "--configurar-url" in sys.argv:
+        sys.exit(configurar_url_publica())
     main()
