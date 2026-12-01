@@ -69,7 +69,7 @@ textarea { height: auto; padding: 6px 8px; resize: vertical; }
 input[type=checkbox] { height: 16px; width: 16px; padding: 0; accent-color: var(--primaria); }
 input:focus, select:focus, textarea:focus { outline: 2px solid #9fb2e6; outline-offset: -1px; border-color: var(--primaria); }
 input[readonly], select:disabled, textarea[readonly] { background: #f2f4f8; color: var(--texto-suave); }
-.invalido { border-color: var(--perigo) !important; background: var(--perigo-suave) !important; }
+.invalido { border-color: var(--perigo) !important; background-color: var(--perigo-suave) !important; }
 label.rotulo { display: block; font-size: 12px; color: var(--texto-suave); margin-bottom: 3px; font-weight: 500; }
 .grupo { display: flex; flex-direction: column; }
 .linha-campos { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
@@ -156,7 +156,8 @@ td.centro, th.centro { text-align: center; }
 .combo > input { width: 100%; padding-right: 26px; cursor: pointer;
   background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%235d667a' stroke-width='2.2'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") no-repeat right 8px center; }
 .combo > input:focus { cursor: text; }
-.combo-lista { display: none; position: absolute; z-index: 50; left: 0; right: 0; top: calc(100% + 2px);
+table.grade td .combo { display: block; width: 100%; }
+.combo-lista { display: none; position: fixed; z-index: 60; max-width: 520px;
   max-height: 320px; overflow-y: auto; background: var(--painel); border: 1px solid var(--borda);
   border-radius: var(--raio); box-shadow: 0 6px 18px rgba(0, 23, 90, .15); }
 .combo.aberto .combo-lista { display: block; }

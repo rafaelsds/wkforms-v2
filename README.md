@@ -2,7 +2,7 @@
 
 Cadastro de formulários e registro de informações para o **weKnow**. As telas rodam num `iframe` dentro do painel do weKnow, e um serviço Python grava os arquivos no servidor.
 
-**Versão atual: 2.0.0** (definida em `VERSAO` no `server.py`; aparece discreta no canto direito do cabeçalho das telas).
+**Versão atual: 2.1.0** (definida em `VERSAO` no `server.py`; aparece discreta abaixo do título das telas e em `/api/status`).
 
 ```
 weKnow (painel DuckDB)                     Servidor
@@ -119,6 +119,7 @@ Chaves novas do `config.json` não precisam ser copiadas: o `server.py` tem valo
 
 ### Registros (`registro.html?id=...`)
 - **Novo** inclui uma linha com os valores iniciais. **Salvar** (ou `Ctrl+S`) grava o CSV inteiro.
+- Campos do tipo *Lista* têm pesquisa: digite parte da descrição (sem precisar de acento) e escolha com as setas e Enter. Apagar o texto e sair do campo limpa o valor.
 - As linhas novas e alteradas ficam marcadas (verde/laranja), e cada uma tem **desfazer** e **excluir**.
 - Valida obrigatório, tipo (inteiro/decimal/data), valor único e chaves únicas, destacando os campos com erro.
 - Tem pesquisa, ordenação por coluna e paginação ("Registros por página" = 0 mostra todos, sem paginar).
@@ -150,7 +151,7 @@ Usados pelos painéis 2 e 3 do `wkdata\5.2.240.wkdata`:
 {
   "id": "cad_metas",
   "descricao": "Metas por setor",
-  "versao": "2.0.0",
+  "versao": "2.1.0",
   "definicoes": { "porPagina": 0, "chavesUnicas": [["DT_INICIAL", "CD_SETOR", "TP_META"]] },
   "campos": [
     {
@@ -169,6 +170,14 @@ Usados pelos painéis 2 e 3 do `wkdata\5.2.240.wkdata`:
 `versao` é gravada pelo servidor a cada salvamento, com a versão do wkforms que gravou o arquivo.
 
 `dados/<id>.csv`: separado por `;`, UTF-8 com BOM e cabeçalho igual aos `nomeCampo`. Datas ficam como `AAAA-MM-DD`, data/hora como `AAAA-MM-DD HH:MM`, decimais com ponto e booleanos como `true`/`false`. Se um campo sair do formulário, a coluna dele continua preservada no CSV.
+
+## Histórico de versões
+
+- **2.1.0**
+  - Fontes SQL com **Id do metadado**: leem as bases `.duckdb` geradas pelo weKnow (tabela `metadado` e `{metadado:ID}`).
+  - **Chaves únicas** compostas no formulário (ex.: `DT_REFERENCIA` + `CD_BANCO` + `NR_CONTA`).
+  - Campos *Lista* da tela de registros com pesquisa.
+- **2.0.0**: primeira versão do wkforms-v2.
 
 ## Segurança
 O serviço não tem autenticação. Quem acessa a porta consegue ler e gravar os formulários e executar consultas DuckDB **somente leitura** (o serviço bloqueia `COPY`, `ATTACH`, `INSTALL`, `CREATE`... e aceita só `SELECT/WITH/FROM`). Mesmo assim, uma consulta pode ler qualquer arquivo que o usuário do serviço consiga abrir. Por isso, deixe a porta acessível apenas pela rede interna ou desative com `"permitir_sql": false`.

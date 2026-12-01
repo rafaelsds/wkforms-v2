@@ -196,7 +196,8 @@
     tr.appendChild(celulaAcoes(r));
     for (const c of visiveis) {
       const el = criarInput(c, r, bloqueado);
-      if (r.erros?.has(c.nomeCampo)) el.classList.add('invalido');
+      const campoEl = el.matches('[data-campo]') ? el : el.querySelector('[data-campo]');
+      if (r.erros?.has(c.nomeCampo)) campoEl.classList.add('invalido');
       tr.appendChild(h('td', { class: c.tipoInput === 'checkbox' ? 'centro' : null }, el));
     }
     return tr;
@@ -216,7 +217,7 @@
     const d = c.definicoes;
     const valor = r.dados[c.nomeCampo] ?? '';
     const somenteLeitura = bloqueado || d.somenteLeitura;
-    let el;
+    let el, combo = null;
 
     const aoMudar = v => {
       r.dados[c.nomeCampo] = paraCsv(c, v);
@@ -236,12 +237,15 @@
 
     if (c.tipoInput === 'select') {
       const ops = opcoesDe(c, r.dados);
-      el = h('select', { disabled: somenteLeitura, onchange: e => aoMudar(e.target.value) },
-        h('option', { value: '' }, ops === null ? 'carregando...' : ''));
-      (ops || []).forEach(o => el.appendChild(h('option', { value: o.valor, selected: o.valor === String(valor) }, o.label)));
+      const sel = h('select', { disabled: somenteLeitura, onchange: e => aoMudar(e.target.value) },
+        h('option', { value: '' }, ops === null ? 'carregando...' : (d.placeholder || 'pesquisar...')));
+      (ops || []).forEach(o => sel.appendChild(h('option', { value: o.valor, selected: o.valor === String(valor) }, o.label)));
       if (valor !== '' && !(ops || []).some(o => o.valor === String(valor))) {
-        el.appendChild(h('option', { value: valor, selected: true }, ops === null ? valor : `${valor} (não encontrado)`));
+        sel.appendChild(h('option', { value: valor, selected: true }, ops === null ? valor : `${valor} (não encontrado)`));
       }
+      // lista com pesquisa (o select fica escondido dentro do combo)
+      combo = WK.comboPesquisa(sel, { permitirVazio: true });
+      el = combo.input;
     } else if (c.tipoInput === 'checkbox') {
       el = h('input', { type: 'checkbox', checked: String(valor).toLowerCase() === 'true', disabled: somenteLeitura,
         onchange: e => aoMudar(e.target.checked ? 'true' : 'false') });
@@ -258,8 +262,9 @@
       el = h('input', attrs);
     }
     el.dataset.campo = c.nomeCampo;
-    if (d.largura) el.style.minWidth = d.largura + 'px';
-    return el;
+    const no = combo ? combo.caixa : el;
+    if (d.largura) no.style.minWidth = d.largura + 'px';
+    return no;
   }
 
   // ------------------------------------------------------------ acoes
@@ -275,7 +280,8 @@
     renderTabela();
     // foca o primeiro campo editavel ainda vazio (os ja preenchidos pelo valor inicial ficam para depois)
     const editaveis = [...$('grade').tBodies[0].querySelectorAll(`tr[data-id="${r.id}"] input:not([readonly]):not([type=checkbox]), tr[data-id="${r.id}"] select:not(:disabled), tr[data-id="${r.id}"] textarea:not([readonly])`)];
-    const alvo = editaveis.find(el => !el.value) || editaveis[0];
+    const visiveisEd = editaveis.filter(el => el.offsetParent !== null);  // ignora o select escondido do combo
+    const alvo = visiveisEd.find(el => !el.value) || visiveisEd[0];
     if (alvo) alvo.focus();
   }
 

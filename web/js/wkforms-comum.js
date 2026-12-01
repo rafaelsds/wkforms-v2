@@ -181,15 +181,20 @@
    * O <select> continua existindo (oculto) e segue sendo a fonte do valor:
    * sel.value, o evento 'change' e a troca das <option> continuam funcionando.
    */
-  function comboPesquisa(sel) {
+  /**
+   * opts.permitirVazio: apagar o texto e sair do campo limpa o valor (usa a opcao vazia).
+   * Funciona tambem com o select ainda fora da pagina: insira o "caixa" retornado.
+   */
+  function comboPesquisa(sel, opts = {}) {
     const normalizar = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
     const caixa = h('div', { class: 'combo' });
     const txt = h('input', { type: 'text', autocomplete: 'off', spellcheck: 'false', title: sel.title || '' });
     const lista = h('div', { class: 'combo-lista' });
     if (sel.style.minWidth) caixa.style.minWidth = sel.style.minWidth;
-    sel.parentNode.insertBefore(caixa, sel);
+    if (sel.parentNode) sel.parentNode.insertBefore(caixa, sel);
     caixa.append(txt, lista, sel);
     sel.style.display = 'none';
+    txt.disabled = sel.disabled;
 
     let itens = [], ativo = -1, aberto = false;
 
@@ -219,7 +224,21 @@
       const atual = itens.findIndex(it => it.valor === sel.value);
       marcar(atual >= 0 ? atual : (itens.length ? 0 : -1));
     }
-    function abrir(filtro) { aberto = true; caixa.classList.add('aberto'); montar(filtro); }
+    // a lista flutua (position: fixed) para nao ser cortada por tabelas com rolagem; abre para cima perto do rodape
+    function posicionar() {
+      const r = txt.getBoundingClientRect();
+      const abaixo = window.innerHeight - r.bottom, acima = r.top;
+      lista.style.left = r.left + 'px';
+      lista.style.minWidth = r.width + 'px';
+      if (abaixo < 220 && acima > abaixo) {
+        lista.style.top = 'auto'; lista.style.bottom = (window.innerHeight - r.top + 2) + 'px';
+        lista.style.maxHeight = Math.min(320, acima - 8) + 'px';
+      } else {
+        lista.style.bottom = 'auto'; lista.style.top = (r.bottom + 2) + 'px';
+        lista.style.maxHeight = Math.min(320, abaixo - 8) + 'px';
+      }
+    }
+    function abrir(filtro) { aberto = true; caixa.classList.add('aberto'); posicionar(); montar(filtro); }
     function fechar() { aberto = false; caixa.classList.remove('aberto'); }
     function escolher(valor) {
       fechar();
@@ -234,7 +253,10 @@
     txt.addEventListener('focus', () => { txt.select(); abrir(''); });
     txt.addEventListener('click', () => { if (!aberto) abrir(''); });
     txt.addEventListener('input', () => abrir(txt.value));
-    txt.addEventListener('blur', () => { fechar(); sincronizar(); });
+    txt.addEventListener('blur', () => {
+      if (opts.permitirVazio && aberto && !txt.value.trim() && sel.value !== '' && opcaoVazia()) return escolher('');
+      fechar(); sincronizar();
+    });
     txt.addEventListener('keydown', e => {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
@@ -242,7 +264,8 @@
         if (itens.length) marcar((ativo + (e.key === 'ArrowDown' ? 1 : -1) + itens.length) % itens.length);
       } else if (e.key === 'Enter') {
         e.preventDefault();
-        if (aberto && itens[ativo]) escolher(itens[ativo].valor);
+        if (opts.permitirVazio && !txt.value.trim() && opcaoVazia()) escolher('');
+        else if (aberto && itens[ativo]) escolher(itens[ativo].valor);
       } else if (e.key === 'Escape') {
         e.stopPropagation();
         fechar(); sincronizar(); txt.blur();
@@ -261,8 +284,16 @@
       .observe(sel, { childList: true });
 
     sincronizar();
-    return { atualizar: sincronizar, input: txt };
+    return { atualizar: sincronizar, input: txt, caixa };
   }
+
+  // rolar a pagina/tabela ou redimensionar fecha a lista aberta (ela flutua sobre a tela)
+  const fecharComboAberto = e => {
+    const aberto = document.querySelector('.combo.aberto');
+    if (aberto && !(e.target instanceof Node && aberto.contains(e.target))) aberto.querySelector('input').blur();
+  };
+  document.addEventListener('scroll', fecharComboAberto, true);
+  window.addEventListener('resize', fecharComboAberto);
 
   // Versao do projeto (vem do servidor) nos elementos .versao-app do cabecalho
   document.addEventListener('DOMContentLoaded', () => {
