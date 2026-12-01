@@ -36,7 +36,7 @@
       };
     } else { // sql
       const params = {};
-      WK.parametrosSql(o.valor).forEach(p => { params[p] = linha?.[p] ?? WK.parametroUrl(p) ?? ''; });
+      WK.parametrosSql(o.valor).forEach(p => { params[p] = WK.valorParametro(linha, p); });
       chave = 'sql:' + campo.nomeCampo + ':' + JSON.stringify(params);
       carregar = async () => {
         const r = await api(`/sql/${encodeURIComponent(idForm)}/${encodeURIComponent(campo.nomeCampo)}/opcoes`, { body: { params } });
@@ -56,7 +56,7 @@
   /** Campos select cujo SQL usa $CAMPO_ALTERADO devem ser recarregados ao mudar esse campo. */
   function dependentes(nomeCampo) {
     return campos.filter(c => c.tipoInput === 'select' && (
-      (c.definicoes.opcoes.fonte === 'sql' && WK.parametrosSql(c.definicoes.opcoes.valor).includes(nomeCampo)) ||
+      (c.definicoes.opcoes.fonte === 'sql' && WK.parametrosSql(c.definicoes.opcoes.valor).some(p => p.toUpperCase() === nomeCampo.toUpperCase())) ||
       (c.definicoes.opcoes.fonte === 'js' && /\blinha\b/.test(c.definicoes.opcoes.valor))));
   }
 
@@ -85,7 +85,7 @@
       if (vi.fonte === 'js') return WK.executarJs(vi.valor, { linha: novaLinha, linhas: dadosAtivos() }) ?? '';
       if (vi.fonte === 'sql') {
         const params = {};
-        WK.parametrosSql(vi.valor).forEach(p => { params[p] = novaLinha[p] ?? WK.parametroUrl(p) ?? ''; });
+        WK.parametrosSql(vi.valor).forEach(p => { params[p] = WK.valorParametro(novaLinha, p); });
         const r = await api(`/sql/${encodeURIComponent(idForm)}/${encodeURIComponent(c.nomeCampo)}/valorInicial`, { body: { params } });
         return r.linhas.length ? r.linhas[0][0] : '';
       }

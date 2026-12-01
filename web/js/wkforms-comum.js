@@ -98,8 +98,27 @@
     return span.firstChild;
   }
 
+  /** Parametro da URL; aceita o nome em maiusculas ou minusculas (?cd_banco= ou ?CD_BANCO=). */
   function parametroUrl(nome) {
-    return new URLSearchParams(location.search).get(nome);
+    const ps = new URLSearchParams(location.search);
+    if (ps.has(nome)) return ps.get(nome);
+    const alvo = String(nome).toUpperCase();
+    for (const [k, v] of ps) if (k.toUpperCase() === alvo) return v;
+    return null;
+  }
+
+  /**
+   * Valor do parametro $NOME de um SQL: o campo da linha com esse nome (sem diferenciar
+   * maiusculas/minusculas: $cd_banco = CD_BANCO) ou, se nao houver, o parametro da URL.
+   */
+  function valorParametro(linha, nome) {
+    if (linha) {
+      if (linha[nome] != null) return linha[nome];
+      const alvo = String(nome).toUpperCase();
+      const k = Object.keys(linha).find(k => k.toUpperCase() === alvo);
+      if (k !== undefined && linha[k] != null) return linha[k];
+    }
+    return parametroUrl(nome) ?? '';
   }
 
   // ---------------------------------------------------------------- tipos
@@ -315,6 +334,6 @@
   global.WK = {
     API, api, aviso, confirmar, h, icone, parametroUrl,
     TIPOS_INPUT, TIPOS_DADO, DADO_PADRAO_POR_INPUT,
-    AJUDANTES, executarJs, parseLista, normalizarOpcoes, parametrosSql, comboPesquisa,
+    AJUDANTES, executarJs, parseLista, normalizarOpcoes, parametrosSql, valorParametro, comboPesquisa,
   };
 })(window);
