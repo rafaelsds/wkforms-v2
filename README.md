@@ -2,7 +2,7 @@
 
 Cadastro de formulários e registro de informações para o **weKnow**. As telas rodam num `iframe` dentro do painel do weKnow, e um serviço Python grava os arquivos no servidor.
 
-**Versão atual: 2.1.1** (definida em `VERSAO` no `server.py`; aparece discreta abaixo do título das telas e em `/api/status`).
+**Versão atual: 2.1.2** (definida em `VERSAO` no `server.py`; aparece discreta abaixo do título das telas e em `/api/status`).
 
 ```
 weKnow (painel DuckDB)                     Servidor
@@ -103,7 +103,7 @@ Chaves novas do `config.json` não precisam ser copiadas: o `server.py` tem valo
 - **Id**: gerado automaticamente ao salvar no padrão `AAAAMMDDHHMMSS` (ex.: `20261127143005`), não editável. Vira o nome dos arquivos (`formularios/<id>.json` e `dados/<id>.csv`).
 - **Abrir formulário**: lista pesquisável (digite parte da descrição).
 - **Duplicar**: habilitado com um formulário aberto; cria um novo formulário (novo id) com a mesma configuração e a descrição "(cópia)". Os registros não são copiados.
-- **Chaves únicas**: combinações de campos que não podem se repetir entre os registros (ex.: `DT_REFERENCIA` + `CD_BANCO` + `NR_CONTA`). Clique em **+ Chave única** e marque os campos. Dá para ter mais de uma chave. Ao salvar os registros, as linhas repetidas ficam destacadas (linhas com todos os campos da chave vazios são ignoradas).
+- **Chaves únicas**: combinações de campos que não podem se repetir entre os registros (ex.: `DT_REFERENCIA` + `CD_BANCO` + `NR_CONTA`). Clique em **+ Chave única** e marque os campos. Dá para ter mais de uma chave. Ao salvar os registros, as linhas repetidas ficam destacadas e o servidor também recusa a gravação (linhas com todos os campos da chave vazios são ignoradas).
 - **Campos**: ordem, título, nome do campo CSV (gerado a partir do título), tipo input, tipo dado, largura px (da coluna na tela de registros) e obrigatório.
 - **Definições** (⚙ em cada campo):
   - **Opções da lista** (tipo input *Lista*):
@@ -151,7 +151,7 @@ Usados pelos painéis 2 e 3 do `wkdata\5.2.240.wkdata`:
 {
   "id": "cad_metas",
   "descricao": "Metas por setor",
-  "versao": "2.1.1",
+  "versao": "2.1.2",
   "definicoes": { "porPagina": 0, "chavesUnicas": [["DT_INICIAL", "CD_SETOR", "TP_META"]] },
   "campos": [
     {
@@ -173,6 +173,7 @@ Usados pelos painéis 2 e 3 do `wkdata\5.2.240.wkdata`:
 
 ## Histórico de versões
 
+- **2.1.2**: valor único e chaves únicas também validados no servidor ao gravar (antes só no navegador; uma tela aberta com JavaScript antigo conseguia gravar duplicados).
 - **2.1.1**: `$CAMPO` no SQL não diferencia maiúsculas/minúsculas (`$cd_banco` = `CD_BANCO`), inclusive para parâmetros da URL.
 - **2.1.0**
   - Fontes SQL com **Id do metadado**: leem as bases `.duckdb` geradas pelo weKnow (tabela `metadado` e `{metadado:ID}`).

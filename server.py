@@ -26,7 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
 # Versao do projeto (exibida no cabecalho das telas e gravada no JSON de cada formulario salvo)
-VERSAO = "2.1.1"
+VERSAO = "2.1.2"
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 # Pacotes instalados pelo install.bat ficam em <projeto>\lib (independe do usuario que roda o servico).
@@ -268,6 +268,25 @@ def ler_dados(id_form):
     }
 
 
+def validar_unicos(form, linhas):
+    """Valor unico (por campo) e chaves unicas compostas, conferidos tambem no servidor:
+    vale mesmo para uma tela aberta com JavaScript antigo ou outro cliente da API."""
+    titulos = {c["nomeCampo"]: c.get("titulo") or c["nomeCampo"] for c in form.get("campos", [])}
+    grupos = [[c["nomeCampo"]] for c in form.get("campos", []) if (c.get("definicoes") or {}).get("unico")]
+    grupos += [g for g in (form.get("definicoes") or {}).get("chavesUnicas") or [] if isinstance(g, list) and g]
+    for grupo in grupos:
+        vistos = {}
+        for n, linha in enumerate(linhas, 1):
+            valores = tuple(str(linha.get(nome) if linha.get(nome) is not None else "").strip() for nome in grupo)
+            if all(v == "" for v in valores):
+                continue
+            if valores in vistos:
+                nomes = " + ".join(titulos.get(nome, nome) for nome in grupo)
+                raise ErroApi(400, f"Registro repetido em {nomes}: {' / '.join(v or '(vazio)' for v in valores)} "
+                                   f"(linhas {vistos[valores]} e {n}). Recarregue a página (Ctrl+F5) se ela não destacou o erro.")
+            vistos[valores] = n
+
+
 def salvar_dados(id_form, corpo):
     form = ler_form(id_form)
     linhas = corpo.get("linhas")
@@ -285,6 +304,7 @@ def salvar_dados(id_form, corpo):
         for c in obrigatorios:
             if str(linha.get(c["nomeCampo"], "")).strip() == "":
                 raise ErroApi(400, f"Linha {n}: o campo '{c['titulo']}' é obrigatório.")
+    validar_unicos(form, linhas)
 
     buf = io.StringIO()
     escritor = csv.writer(buf, delimiter=CFG["csv_delimitador"], lineterminator="\n")
