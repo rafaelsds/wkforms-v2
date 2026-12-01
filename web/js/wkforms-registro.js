@@ -68,6 +68,34 @@
   const paraInput = (c, v) => (c.tipoInput === 'datetime-local' ? String(v || '').replace(' ', 'T').slice(0, 16) : (v ?? ''));
   const paraCsv = (c, v) => (c.tipoInput === 'datetime-local' ? String(v || '').replace('T', ' ') : v);
 
+  // ------------------------------------------------------------ numeros (so visual: o CSV continua 1234.56)
+  const NUM_VALIDO = /^-?\d+(\.\d+)?$/;
+  const casasDe = c => (c.definicoes.casasDecimais !== '' && c.definicoes.casasDecimais != null ? Number(c.definicoes.casasDecimais) : null);
+  /** Separador de milhar: padrao ligado para decimal e desligado para inteiro (codigos, contas...). */
+  const usaMilhar = c => c.definicoes.milhar ?? (c.tipoDado === 'decimal');
+
+  /** "1234.5" -> "1.234,50" (pt-BR). Valor invalido aparece como esta, para a validacao apontar. */
+  function formatarNumero(c, v) {
+    const s = String(v ?? '').trim();
+    if (!NUM_VALIDO.test(s)) return s;
+    const decimais = (s.split('.')[1] || '').length;
+    const casas = casasDe(c);
+    return Number(s).toLocaleString('pt-BR', {
+      useGrouping: usaMilhar(c),
+      minimumFractionDigits: casas ?? decimais,
+      maximumFractionDigits: Math.max(casas ?? 0, decimais),
+    });
+  }
+  /** Texto para edicao (sem milhar, virgula decimal): "1234.5" -> "1234,5". */
+  const numeroEditavel = v => (NUM_VALIDO.test(String(v ?? '').trim()) ? String(v).trim().replace('.', ',') : String(v ?? ''));
+  /** Digitado -> CSV. Virgula e o decimal; "1.234" (grupos de 3) e milhar; "1.5" ainda vale como decimal. */
+  function lerNumero(t) {
+    let s = String(t ?? '').replace(/\s/g, '');
+    if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+    else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+    return NUM_VALIDO.test(s) ? s : String(t ?? '').trim();
+  }
+
   function textoExibicao(c, linha) {
     const v = linha[c.nomeCampo] ?? '';
     if (c.tipoInput === 'select') {
@@ -75,6 +103,7 @@
       const o = ops && ops.find(x => x.valor === String(v));
       return o ? o.label + ' ' + v : v;
     }
+    if (c.tipoInput === 'number') return formatarNumero(c, v);
     return v;
   }
 
@@ -252,14 +281,16 @@
     } else if (c.tipoInput === 'textarea') {
       el = h('textarea', { rows: 1, value: valor, readOnly: somenteLeitura, placeholder: d.placeholder || null,
         oninput: e => aoMudar(e.target.value) });
+    } else if (c.tipoInput === 'number') {
+      // texto formatado (1.234,56) fora do foco; ao editar mostra 1234,56; grava 1234.56
+      el = h('input', { type: 'text', inputmode: c.tipoDado === 'inteiro' ? 'numeric' : 'decimal', value: formatarNumero(c, valor),
+        readOnly: somenteLeitura, placeholder: d.placeholder || null, style: 'text-align:right', autocomplete: 'off',
+        oninput: e => aoMudar(lerNumero(e.target.value)),
+        onfocus: e => { if (!somenteLeitura) { e.target.value = numeroEditavel(r.dados[c.nomeCampo]); e.target.select(); } },
+        onblur: e => { e.target.value = formatarNumero(c, r.dados[c.nomeCampo]); } });
     } else {
-      const attrs = { type: c.tipoInput, value: paraInput(c, valor), readOnly: somenteLeitura, placeholder: d.placeholder || null,
-        oninput: e => aoMudar(e.target.value) };
-      if (c.tipoInput === 'number') {
-        attrs.step = c.tipoDado === 'inteiro' ? '1' : (d.casasDecimais !== '' && d.casasDecimais != null ? String(10 ** -Number(d.casasDecimais)) : 'any');
-        attrs.style = 'text-align:right';
-      }
-      el = h('input', attrs);
+      el = h('input', { type: c.tipoInput, value: paraInput(c, valor), readOnly: somenteLeitura, placeholder: d.placeholder || null,
+        oninput: e => aoMudar(e.target.value) });
     }
     el.dataset.campo = c.nomeCampo;
     const no = combo ? combo.caixa : el;

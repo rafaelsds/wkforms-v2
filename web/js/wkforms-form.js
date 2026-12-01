@@ -290,6 +290,11 @@
         h('fieldset', {}, h('legend', {}, 'Comportamento'),
           h('div', { class: 'linha-campos' },
             c.tipoDado === 'decimal' ? txt('casasDecimais', 'Casas decimais', { type: 'number', min: 0, max: 10, style: 'width:120px' }) : null,
+            c.tipoInput === 'number' && ['inteiro', 'decimal'].includes(c.tipoDado)
+              ? h('label', { style: 'display:flex; align-items:center; gap:6px; cursor:pointer; align-self:flex-end; padding-bottom:7px', title: 'Só na tela: o CSV continua gravando 1234.56' },
+                h('input', { type: 'checkbox', checked: d.milhar ?? (c.tipoDado === 'decimal'), onchange: e => { d.milhar = e.target.checked; } }),
+                'Separador de milhar (1.234,56)')
+              : null,
             txt('placeholder', 'Texto de ajuda (placeholder)', { style: 'width:240px' })),
           h('div', { class: 'linha-campos', style: 'margin-top:12px; gap:20px' },
             chk('somenteLeitura', 'Somente leitura'), chk('oculto', 'Oculto na tabela'), chk('unico', 'Valor único (não repetir)')))),

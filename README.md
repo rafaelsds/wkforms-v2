@@ -2,7 +2,7 @@
 
 Cadastro de formulários e registro de informações para o **weKnow**. As telas rodam num `iframe` dentro do painel do weKnow, e um serviço Python grava os arquivos no servidor.
 
-**Versão atual: 2.1.2** (definida em `VERSAO` no `server.py`; aparece discreta abaixo do título das telas e em `/api/status`).
+**Versão atual: 2.2.0** (definida em `VERSAO` no `server.py`; aparece discreta abaixo do título das telas e em `/api/status`).
 
 ```
 weKnow (painel DuckDB)                     Servidor
@@ -113,13 +113,14 @@ Chaves novas do `config.json` não precisam ser copiadas: o `server.py` tem valo
     - **Id do metadado** (opcional, fontes SQL): lê a base DuckDB que o weKnow gera na pasta `duckdb` (ex.: `m_462_128_20261201165314.duckdb` = metadado **128**, o número depois do 2º `_`). Usa o arquivo mais recente do id e o expõe como a tabela `metadado`: `select CD_BANCO, DS_BANCO from metadado order by 2`. Para cruzar com outras bases na mesma consulta, use `{metadado:ID}`. A base é aberta só para leitura; se o arquivo mais novo estiver em uso pelo weKnow, usa o anterior do mesmo id;
     - *JavaScript*: retorna `[[1,'Setor A'], ...]`.
   - **Valor inicial** (ao clicar em *Novo*): fixo, JavaScript (`hoje()`, `inicioMes()`, `fimMes()`, `somarDias(n)`, `param('x')`, `linhas`...) ou SQL (1ª coluna da 1ª linha, também aceita o Id do metadado).
-  - Casas decimais, placeholder, somente leitura, oculto e valor único.
+  - Casas decimais, **separador de milhar** (campos *Número*; ligado por padrão para decimal e desligado para inteiro, para não formatar códigos e contas), placeholder, somente leitura, oculto e valor único.
   - O botão **Testar** executa o SQL/JS na hora e mostra o resultado.
 - **SQL**: gera o `read_csv` com os tipos certos para usar os dados em painéis do weKnow.
 
 ### Registros (`registro.html?id=...`)
 - **Novo** inclui uma linha com os valores iniciais. **Salvar** (ou `Ctrl+S`) grava o CSV inteiro.
 - Campos do tipo *Lista* têm pesquisa: digite parte da descrição (sem precisar de acento) e escolha com as setas e Enter. Apagar o texto e sair do campo limpa o valor.
+- Campos *Número* aparecem formatados (`1.234,56`) e, ao clicar, ficam como `1234,56` para editar. Aceita vírgula ou ponto como decimal (`1.234` com grupos de 3 vale como milhar). O CSV grava `1234.56`.
 - As linhas novas e alteradas ficam marcadas (verde/laranja), e cada uma tem **desfazer** e **excluir**.
 - Valida obrigatório, tipo (inteiro/decimal/data), valor único e chaves únicas, destacando os campos com erro.
 - Tem pesquisa, ordenação por coluna e paginação ("Registros por página" = 0 mostra todos, sem paginar).
@@ -151,7 +152,7 @@ Usados pelos painéis 2 e 3 do `wkdata\5.2.240.wkdata`:
 {
   "id": "cad_metas",
   "descricao": "Metas por setor",
-  "versao": "2.1.2",
+  "versao": "2.2.0",
   "definicoes": { "porPagina": 0, "chavesUnicas": [["DT_INICIAL", "CD_SETOR", "TP_META"]] },
   "campos": [
     {
@@ -173,6 +174,7 @@ Usados pelos painéis 2 e 3 do `wkdata\5.2.240.wkdata`:
 
 ## Histórico de versões
 
+- **2.2.0**: campos *Número* exibidos no formato brasileiro (`1.234,56`), com opção **Separador de milhar** nas Definições. Só visual: o CSV continua com `1234.56`.
 - **2.1.2**: valor único e chaves únicas também validados no servidor ao gravar (antes só no navegador; uma tela aberta com JavaScript antigo conseguia gravar duplicados).
 - **2.1.1**: `$CAMPO` no SQL não diferencia maiúsculas/minúsculas (`$cd_banco` = `CD_BANCO`), inclusive para parâmetros da URL.
 - **2.1.0**
