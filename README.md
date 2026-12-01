@@ -2,7 +2,7 @@
 
 Cadastro de formulários e registro de informações para o **weKnow**. As telas rodam num `iframe` dentro do painel do weKnow, e um serviço Python grava os arquivos no servidor.
 
-**Versão atual: 2.2.0** (definida em `VERSAO` no `server.py`; aparece discreta abaixo do título das telas e em `/api/status`).
+**Versão atual: 2.2.1** (definida em `VERSAO` no `server.py`; aparece discreta abaixo do título das telas e em `/api/status`).
 
 ```
 weKnow (painel DuckDB)                     Servidor
@@ -109,7 +109,7 @@ Chaves novas do `config.json` não precisam ser copiadas: o `server.py` tem valo
   - **Opções da lista** (tipo input *Lista*):
     - *Lista fixa*: uma por linha, `1=Setor A`;
     - *Outro formulário*: usa o CSV de outro cadastro (ex.: `cad_setor`, valor `CD_SETOR`, descrição `DS_SETOR`);
-    - *SQL (DuckDB)*: 1ª coluna = código, 2ª = descrição. `{dados:ID}` lê o CSV de outro formulário. `$CAMPO` filtra pelo valor de outro campo da mesma linha (lista dependente; ex.: `where CD_BANCO = $CD_BANCO`, maiúsculas ou minúsculas);
+    - *SQL (DuckDB)*: 1ª coluna = código, 2ª = descrição. `{dados:ID}` lê o CSV de outro formulário. `$CAMPO` filtra pelo valor de outro campo da mesma linha (lista dependente; ex.: `where CD_BANCO = $CD_BANCO`, maiúsculas ou minúsculas). Enquanto o outro campo está vazio, o parâmetro vale `NULL` e a lista fica vazia;
     - **Id do metadado** (opcional, fontes SQL): lê a base DuckDB que o weKnow gera na pasta `duckdb` (ex.: `m_462_128_20261201165314.duckdb` = metadado **128**, o número depois do 2º `_`). Usa o arquivo mais recente do id e o expõe como a tabela `metadado`: `select CD_BANCO, DS_BANCO from metadado order by 2`. Para cruzar com outras bases na mesma consulta, use `{metadado:ID}`. A base é aberta só para leitura; se o arquivo mais novo estiver em uso pelo weKnow, usa o anterior do mesmo id;
     - *JavaScript*: retorna `[[1,'Setor A'], ...]`.
   - **Valor inicial** (ao clicar em *Novo*): fixo, JavaScript (`hoje()`, `inicioMes()`, `fimMes()`, `somarDias(n)`, `param('x')`, `linhas`...) ou SQL (1ª coluna da 1ª linha, também aceita o Id do metadado).
@@ -152,7 +152,7 @@ Usados pelos painéis 2 e 3 do `wkdata\5.2.240.wkdata`:
 {
   "id": "cad_metas",
   "descricao": "Metas por setor",
-  "versao": "2.2.0",
+  "versao": "2.2.1",
   "definicoes": { "porPagina": 0, "chavesUnicas": [["DT_INICIAL", "CD_SETOR", "TP_META"]] },
   "campos": [
     {
@@ -174,6 +174,7 @@ Usados pelos painéis 2 e 3 do `wkdata\5.2.240.wkdata`:
 
 ## Histórico de versões
 
+- **2.2.1**: `$CAMPO` de um campo ainda vazio vai como `NULL` no SQL (antes ia `''` e dava *Conversion Error* em colunas numéricas ao clicar em Novo).
 - **2.2.0**: campos *Número* exibidos no formato brasileiro (`1.234,56`), com opção **Separador de milhar** nas Definições. Só visual: o CSV continua com `1234.56`.
 - **2.1.2**: valor único e chaves únicas também validados no servidor ao gravar (antes só no navegador; uma tela aberta com JavaScript antigo conseguia gravar duplicados).
 - **2.1.1**: `$CAMPO` no SQL não diferencia maiúsculas/minúsculas (`$cd_banco` = `CD_BANCO`), inclusive para parâmetros da URL.

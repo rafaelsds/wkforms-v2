@@ -26,7 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
 # Versao do projeto (exibida no cabecalho das telas e gravada no JSON de cada formulario salvo)
-VERSAO = "2.2.0"
+VERSAO = "2.2.1"
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 # Pacotes instalados pelo install.bat ficam em <projeto>\lib (independe do usuario que roda o servico).
@@ -448,6 +448,9 @@ def executar_sql(sql, params=None, metadado=None):
     # o nome do parametro nao diferencia maiusculas/minusculas ($cd_banco = CD_BANCO)
     recebidos = {str(k).upper(): v for k, v in (params or {}).items()}
     valores = {k: (params or {}).get(k, recebidos.get(k.upper())) for k in usados}
+    # campo ainda vazio vira NULL: "CD_BANCO = $CD_BANCO" so nao retorna linhas
+    # (com '' o DuckDB falha ao converter texto vazio para numero/data)
+    valores = {k: (None if v is None or str(v).strip() == "" else v) for k, v in valores.items()}
     con = duckdb.connect(":memory:")
     try:
         # Bases .duckdb do weKnow: o id do campo vira a view "metadado"; {metadado:ID} vira md_<ID>.
