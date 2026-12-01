@@ -314,6 +314,20 @@
         }
       }
     }
+    // chaves unicas compostas: a combinacao dos campos nao pode se repetir
+    const titulo = n => (campos.find(c => c.nomeCampo === n) || {}).titulo || n;
+    for (const g of (form.definicoes?.chavesUnicas || []).filter(g => Array.isArray(g) && g.length)) {
+      const mapa = new Map();
+      for (const r of lista) {
+        const vals = g.map(n => String(r.dados[n] ?? '').trim());
+        if (vals.every(v => v === '')) continue;
+        const chave = JSON.stringify(vals);
+        if (mapa.has(chave)) {
+          g.forEach(n => { r.erros.add(n); mapa.get(chave).erros.add(n); });
+          erros.push(`Registro repetido em ${g.map(titulo).join(' + ')}: ${vals.map(v => v || '(vazio)').join(' / ')}.`);
+        } else mapa.set(chave, r);
+      }
+    }
     return erros;
   }
 

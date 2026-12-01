@@ -42,6 +42,7 @@ CONFIG_PADRAO = {
     "dir_formularios": "formularios",
     "dir_dados": "dados",
     "dir_backup": "backup",
+    "dir_duckdb": "../duckdb",
     "csv_delimitador": ";",
     "csv_encoding": "utf-8-sig",
     "backups_por_arquivo": 20,
@@ -74,6 +75,9 @@ def carregar_config():
         if not os.path.isabs(cfg[chave]):
             cfg[chave] = os.path.join(BASE_DIR, cfg[chave])
         os.makedirs(cfg[chave], exist_ok=True)
+    # Pasta das bases .duckdb geradas pelo weKnow (somente leitura; nao e criada).
+    if not os.path.isabs(cfg["dir_duckdb"]):
+        cfg["dir_duckdb"] = os.path.normpath(os.path.join(BASE_DIR, cfg["dir_duckdb"]))
     return cfg
 
 
@@ -328,7 +332,54 @@ def preparar_sql(sql):
             f"header=true, all_varchar=true)"
         )
 
-    return re.sub(r"\{(dados|form):([A-Za-z0-9_\-]+)\}", trocar, sql)
+    sql = re.sub(r"\{(dados|form):([A-Za-z0-9_\-]+)\}", trocar, sql)
+    # {metadado:ID} vira a view md_<ID>, criada em executar_sql a partir da base .duckdb do weKnow.
+    return re.sub(r"\{metadado:(\d+)\}", lambda m: f"md_{m.group(1)}", sql)
+
+
+def arquivos_metadado(id_md):
+    """Bases .duckdb do metadado, da mais recente para a mais antiga.
+    O nome segue o padrao m_<x>_<ID>_<AAAAMMDDHHMMSS>.duckdb: o id e o numero depois do 2o '_'."""
+    id_md = str(id_md or "").strip()
+    if not re.fullmatch(r"\d+", id_md):
+        raise ErroApi(400, f"Id do metadado inválido: '{id_md}'. Informe só o número (ex.: 128).")
+    pasta = CFG["dir_duckdb"]
+    if not os.path.isdir(pasta):
+        raise ErroApi(400, f"Pasta das bases DuckDB do weKnow não encontrada: {pasta} (ajuste 'dir_duckdb' no config.json).")
+    achados = []
+    for nome in os.listdir(pasta):
+        base, ext = os.path.splitext(nome)
+        partes = base.split("_")
+        if ext.lower() == ".duckdb" and len(partes) >= 3 and partes[2] == id_md:
+            caminho = os.path.join(pasta, nome)
+            achados.append(("_".join(partes[3:]), os.path.getmtime(caminho), caminho))
+    if not achados:
+        raise ErroApi(400, f"Nenhuma base do metadado {id_md} em {pasta} (esperado m_<x>_{id_md}_<data>.duckdb).")
+    return [c for _, _, c in sorted(achados, reverse=True)]
+
+
+def anexar_metadado(con, id_md, apelido):
+    """Anexa (somente leitura) a base mais recente do metadado e cria a view <apelido> com a tabela dela.
+    Se o arquivo mais novo estiver em uso (o weKnow ainda gravando), tenta o anterior."""
+    erros = []
+    for caminho in arquivos_metadado(id_md):
+        banco = apelido + "_db"
+        try:
+            con.execute(f"ATTACH {_sql_literal(caminho)} AS {banco} (READ_ONLY)")
+        except Exception as e:
+            erros.append(f"{os.path.basename(caminho)}: {e}")
+            continue
+        tabelas = con.execute(
+            "select schema_name, table_name from duckdb_tables() where database_name = ? "
+            "union all select schema_name, view_name from duckdb_views() where database_name = ? and not internal",
+            [banco, banco]).fetchall()
+        if not tabelas:
+            raise ErroApi(400, f"A base {os.path.basename(caminho)} não tem tabelas.")
+        nome_arq = os.path.splitext(os.path.basename(caminho))[0]
+        esquema, tabela = next((t for t in tabelas if t[1] == nome_arq), tabelas[0])
+        con.execute(f'CREATE TEMP VIEW {apelido} AS SELECT * FROM {banco}."{esquema}"."{tabela}"')
+        return
+    raise ErroApi(400, f"Não foi possível abrir a base do metadado {id_md}: " + " | ".join(erros[:3]))
 
 
 def usuario_atual():
@@ -367,7 +418,7 @@ def info_duckdb():
         return {"ok": False, "erro": e.mensagem}
 
 
-def executar_sql(sql, params=None):
+def executar_sql(sql, params=None, metadado=None):
     if not CFG.get("permitir_sql", True):
         raise ErroApi(403, "Consultas SQL estão desabilitadas no config.json.")
     duckdb = carregar_duckdb()
@@ -377,9 +428,16 @@ def executar_sql(sql, params=None):
     valores = {k: (params or {}).get(k) for k in usados}
     con = duckdb.connect(":memory:")
     try:
+        # Bases .duckdb do weKnow: o id do campo vira a view "metadado"; {metadado:ID} vira md_<ID>.
+        if str(metadado or "").strip():
+            anexar_metadado(con, metadado, "metadado")
+        for id_md in sorted(set(re.findall(r"\bmd_(\d+)\b", sql))):
+            anexar_metadado(con, id_md, f"md_{id_md}")
         cur = con.execute(sql, valores) if valores else con.execute(sql)
         colunas = [d[0] for d in cur.description]
         linhas = cur.fetchmany(LIMITE_LINHAS_SQL)
+    except ErroApi:
+        raise
     except Exception as e:
         raise ErroApi(400, f"Erro no SQL: {e}")
     finally:
@@ -404,7 +462,7 @@ def sql_do_campo(id_form, nome_campo, tipo, params):
     defs = (campo.get("definicoes") or {}).get(tipo) or {}
     if defs.get("fonte") != "sql":
         raise ErroApi(400, f"O campo '{nome_campo}' não usa SQL em '{tipo}'.")
-    return executar_sql(defs.get("valor", ""), params)
+    return executar_sql(defs.get("valor", ""), params, defs.get("metadado"))
 
 
 # ---------------------------------------------------------------------------
@@ -524,7 +582,7 @@ class Handler(BaseHTTPRequestHandler):
             # /api/sql/testar  (usado pela tela de cadastro para testar o SQL antes de salvar)
             if rota == ["sql", "testar"] and metodo == "POST":
                 corpo = self._corpo_json()
-                return self._json(200, executar_sql(corpo.get("sql", ""), corpo.get("params")))
+                return self._json(200, executar_sql(corpo.get("sql", ""), corpo.get("params"), corpo.get("metadado")))
 
             raise ErroApi(404, "Rota não encontrada.")
         except ErroApi as e:
@@ -556,6 +614,7 @@ def main():
     print(f" URL publica (iframe): {CFG['url_publica']}")
     print(f" Formularios: {CFG['dir_formularios']}")
     print(f" Dados:       {CFG['dir_dados']}")
+    print(f" Bases weKnow:{CFG['dir_duckdb']}")
     print(f" Python:      {sys.executable} (usuario: {usuario_atual()})")
     dk = info_duckdb()
     print(f" duckdb:      {dk['versao'] + ' em ' + dk['local'] if dk['ok'] else 'NAO CARREGOU -> ' + dk['erro']}")

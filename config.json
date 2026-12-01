@@ -7,6 +7,7 @@
     "dir_formularios": "formularios",
     "dir_dados": "dados",
     "dir_backup": "backup",
+    "dir_duckdb": "../duckdb",
     "csv_delimitador": ";",
     "csv_encoding": "utf-8-sig",
     "backups_por_arquivo": 20,

@@ -62,6 +62,7 @@ As páginas são servidas **pelo próprio serviço Python**, e o weKnow só exib
 | `altura_iframe` | `calc(100vh - 110px)` | altura do iframe no weKnow para painéis **sem** barra de filtros: a altura da janela menos o cabeçalho e o rodapé do weKnow (ajuste os px se sobrar ou faltar espaço) |
 | `altura_iframe_filtros` | `calc(100vh - 160px)` | altura do iframe para painéis **com** a barra horizontal de filtros (desconta também essa barra). Usada no `sql/02_registros.sql` |
 | `dir_formularios`, `dir_dados`, `dir_backup` | pastas locais | podem ser caminhos absolutos |
+| `dir_duckdb` | `../duckdb` | pasta onde o weKnow gera as bases `.duckdb` dos metadados (`C:\Program Files\weKnow\duckdb`), lida pelo **Id do metadado** |
 | `csv_delimitador` / `csv_encoding` | `;` / `utf-8-sig` | formato do CSV (abre direto no Excel) |
 | `backups_por_arquivo` | `20` | quantas cópias antigas manter por formulário |
 | `permitir_sql` | `true` | habilita as fontes SQL (DuckDB) nos campos |
@@ -78,23 +79,24 @@ As páginas são servidas **pelo próprio serviço Python**, e o weKnow só exib
 - **Id**: gerado automaticamente ao salvar no padrão `AAAAMMDDHHMMSS` (ex.: `20261127143005`), não editável. Vira o nome dos arquivos (`formularios/<id>.json` e `dados/<id>.csv`).
 - **Abrir formulário**: lista pesquisável (digite parte da descrição).
 - **Duplicar**: habilitado com um formulário aberto; cria um novo formulário (novo id) com a mesma configuração e a descrição "(cópia)". Os registros não são copiados.
+- **Chaves únicas**: combinações de campos que não podem se repetir entre os registros (ex.: `DT_REFERENCIA` + `CD_BANCO` + `NR_CONTA`). Clique em **+ Chave única** e marque os campos. Dá para ter mais de uma chave. Ao salvar os registros, as linhas repetidas ficam destacadas (linhas com todos os campos da chave vazios são ignoradas).
 - **Campos**: ordem, título, nome do campo CSV (gerado a partir do título), tipo input, tipo dado, largura px (da coluna na tela de registros) e obrigatório.
 - **Definições** (⚙ em cada campo):
   - **Opções da lista** (tipo input *Lista*):
     - *Lista fixa*: uma por linha, `1=Setor A`;
     - *Outro formulário*: usa o CSV de outro cadastro (ex.: `cad_setor`, valor `CD_SETOR`, descrição `DS_SETOR`);
     - *SQL (DuckDB)*: 1ª coluna = código, 2ª = descrição. `{dados:ID}` lê o CSV de outro formulário. `$CAMPO` filtra pelo valor de outro campo da mesma linha (lista dependente);
+    - **Id do metadado** (opcional, fontes SQL): lê a base DuckDB que o weKnow gera na pasta `duckdb` (ex.: `m_462_128_20261201165314.duckdb` = metadado **128**, o número depois do 2º `_`). Usa o arquivo mais recente do id e o expõe como a tabela `metadado`: `select CD_BANCO, DS_BANCO from metadado order by 2`. Para cruzar com outras bases na mesma consulta, use `{metadado:ID}`. A base é aberta só para leitura; se o arquivo mais novo estiver em uso pelo weKnow, usa o anterior do mesmo id;
     - *JavaScript*: retorna `[[1,'Setor A'], ...]`.
-  - **Valor inicial** (ao clicar em *Novo*): fixo, JavaScript (`hoje()`, `inicioMes()`, `fimMes()`, `somarDias(n)`, `param('x')`, `linhas`...) ou SQL (1ª coluna da 1ª linha).
+  - **Valor inicial** (ao clicar em *Novo*): fixo, JavaScript (`hoje()`, `inicioMes()`, `fimMes()`, `somarDias(n)`, `param('x')`, `linhas`...) ou SQL (1ª coluna da 1ª linha, também aceita o Id do metadado).
   - Casas decimais, placeholder, somente leitura, oculto e valor único.
   - O botão **Testar** executa o SQL/JS na hora e mostra o resultado.
 - **SQL**: gera o `read_csv` com os tipos certos para usar os dados em painéis do weKnow.
-- **JSON**: mostra a configuração que será gravada.
 
 ### Registros (`registro.html?id=...`)
 - **Novo** inclui uma linha com os valores iniciais. **Salvar** (ou `Ctrl+S`) grava o CSV inteiro.
 - As linhas novas e alteradas ficam marcadas (verde/laranja), e cada uma tem **desfazer** e **excluir**.
-- Valida obrigatório, tipo (inteiro/decimal/data) e valor único, destacando os campos com erro.
+- Valida obrigatório, tipo (inteiro/decimal/data), valor único e chaves únicas, destacando os campos com erro.
 - Tem pesquisa, ordenação por coluna e paginação ("Registros por página" = 0 mostra todos, sem paginar).
 - Se outra pessoa salvou nesse meio-tempo, o salvamento é recusado (HTTP 409) para não sobrescrever o trabalho dela.
 
@@ -125,7 +127,7 @@ Usados pelos painéis 2 e 3 do `wkdata\5.2.240.wkdata`:
   "id": "cad_metas",
   "descricao": "Metas por setor",
   "versao": "2.0.0",
-  "definicoes": { "porPagina": 0 },
+  "definicoes": { "porPagina": 0, "chavesUnicas": [["DT_INICIAL", "CD_SETOR", "TP_META"]] },
   "campos": [
     {
       "ordem": 3, "titulo": "Setor", "nomeCampo": "CD_SETOR",

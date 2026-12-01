@@ -10,7 +10,7 @@
 
   // ------------------------------------------------------------ modelo
   function formVazio() {
-    return { id: '', descricao: '', definicoes: { porPagina: 0 }, campos: [] };
+    return { id: '', descricao: '', definicoes: { porPagina: 0, chavesUnicas: [] }, campos: [] };
   }
 
   function campoVazio() {
@@ -23,8 +23,8 @@
 
   function definicoesVazias() {
     return {
-      valorInicial: { fonte: 'nenhum', valor: '' },
-      opcoes: { fonte: 'lista', valor: '', formId: '', campoValor: '', campoLabel: '' },
+      valorInicial: { fonte: 'nenhum', valor: '', metadado: '' },
+      opcoes: { fonte: 'lista', valor: '', formId: '', campoValor: '', campoLabel: '', metadado: '' },
       somenteLeitura: false, oculto: false, unico: false,
       largura: '', casasDecimais: '', placeholder: '',
     };
@@ -34,6 +34,7 @@
   function normalizarForm(f) {
     const n = Object.assign(formVazio(), f);
     n.definicoes = Object.assign({ porPagina: 0 }, f.definicoes || {});
+    n.definicoes.chavesUnicas = (n.definicoes.chavesUnicas || []).filter(Array.isArray).map(g => g.slice());
     n.campos = (f.campos || f.inputs || []).map(c => {
       const d = definicoesVazias();
       const dc = c.definicoes || {};
@@ -79,7 +80,7 @@
     const d = c.definicoes, partes = [];
     if (c.tipoInput === 'select') {
       const o = d.opcoes;
-      partes.push('opções: ' + ({ lista: 'lista fixa', sql: 'SQL', form: 'form ' + (o.formId || '?'), js: 'JS' }[o.fonte] || o.fonte));
+      partes.push('opções: ' + ({ lista: 'lista fixa', sql: o.metadado ? 'SQL metadado ' + o.metadado : 'SQL', form: 'form ' + (o.formId || '?'), js: 'JS' }[o.fonte] || o.fonte));
     }
     if (d.valorInicial.fonte !== 'nenhum') partes.push('inicial: ' + d.valorInicial.fonte.toUpperCase());
     if (d.somenteLeitura) partes.push('somente leitura');
@@ -88,7 +89,43 @@
     return partes.join(' · ') || '—';
   }
 
+  /** Troca o nome CSV do campo e atualiza as chaves unicas que o usam. */
+  function trocarNome(c, novo) {
+    const antigo = c.nomeCampo;
+    c.nomeCampo = novo;
+    if (antigo === novo) return;
+    form.definicoes.chavesUnicas.forEach(g => { const k = g.indexOf(antigo); if (k >= 0 && antigo) g[k] = novo; });
+    renderChaves();
+  }
+
+  /** Chaves unicas: cada grupo e uma combinacao de campos que nao pode se repetir nos registros. */
+  function renderChaves() {
+    const alvo = $('listaChaves');
+    alvo.innerHTML = '';
+    const grupos = form.definicoes.chavesUnicas;
+    if (!grupos.length) {
+      alvo.appendChild(h('div', { class: 'ajuda' }, 'Nenhuma. Use para impedir registros repetidos numa combinação de campos (ex.: DT_REFERENCIA + CD_BANCO + NR_CONTA).'));
+      return;
+    }
+    grupos.forEach((g, i) => {
+      const nomes = form.campos.map(c => c.nomeCampo).filter(Boolean);
+      alvo.appendChild(h('div', { class: 'chave-grupo' },
+        h('span', { class: 'chave-num' }, String(i + 1)),
+        nomes.length ? nomes.map(n => h('button', {
+          class: 'chave-chip' + (g.includes(n) ? ' marcado' : ''), type: 'button', title: g.includes(n) ? 'Clique para tirar da chave' : 'Clique para incluir na chave',
+          onclick: () => {
+            const k = g.indexOf(n);
+            if (k >= 0) g.splice(k, 1); else g.push(n);
+            marcarAlterado(); renderChaves();
+          },
+        }, n)) : h('span', { class: 'ajuda', style: 'margin:0' }, 'Cadastre os campos primeiro.'),
+        h('span', { class: 'espaco' }),
+        h('button', { class: 'btn icone pequeno perigo', title: 'Remover chave única', onclick: () => { grupos.splice(i, 1); marcarAlterado(); renderChaves(); } }, icone('lixo'))));
+    });
+  }
+
   function renderCampos() {
+    renderChaves();
     const tbody = $('gradeCampos').tBodies[0];
     tbody.innerHTML = '';
     if (!form.campos.length) {
@@ -110,11 +147,11 @@
       const selTipoDado = h('select', { onchange: alterar('tipoDado') },
         TIPOS_DADO.map(([v, t]) => h('option', { value: v, selected: v === c.tipoDado }, t)));
       const txtNome = h('input', { value: c.nomeCampo, maxlength: 64, placeholder: 'NOME_CAMPO', style: 'font-family:Consolas,monospace',
-        oninput: e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, '_'); c.nomeCampo = e.target.value; c._nomeManual = true; marcarAlterado(); } });
+        oninput: e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, '_'); trocarNome(c, e.target.value); c._nomeManual = true; marcarAlterado(); } });
       const txtTitulo = h('input', { value: c.titulo, maxlength: 120, placeholder: 'Título exibido',
         oninput: e => {
           c.titulo = e.target.value;
-          if (!c._nomeManual && !c._salvo) { c.nomeCampo = nomeCampoDeTitulo(c.titulo); txtNome.value = c.nomeCampo; }
+          if (!c._nomeManual && !c._salvo) { trocarNome(c, nomeCampoDeTitulo(c.titulo)); txtNome.value = c.nomeCampo; }
           marcarAlterado();
         } });
 
@@ -149,10 +186,24 @@
     const c = form.campos[i];
     if (c._salvo && !await confirmar(`Remover o campo "${c.titulo || c.nomeCampo}"?\n\nOs valores já gravados no CSV desta coluna são mantidos no arquivo, mas deixam de aparecer na tela.`, 'Remover')) return;
     form.campos.splice(i, 1);
+    form.definicoes.chavesUnicas.forEach(g => { const k = g.indexOf(c.nomeCampo); if (k >= 0) g.splice(k, 1); });
     marcarAlterado(); renderCampos();
   }
 
   // ------------------------------------------------------------ modal de definicoes
+  const AJUDA_METADADO = '<br><b>Id do metadado</b> (opcional): lê a base DuckDB que o weKnow gera para o metadado ' +
+    '(pasta <code>duckdb</code>, arquivo <code>m_x_<b>ID</b>_data.duckdb</code>, usando o mais recente). Ela fica disponível como a tabela <code>metadado</code>.' +
+    '<br>Ex.: <code>select CD_BANCO, DS_BANCO from metadado order by 2</code>' +
+    '<br>Para usar outras bases na mesma consulta: <code>{metadado:128}</code>.';
+
+  /** Campo "Id do metadado" (base .duckdb do weKnow) usado quando a fonte e SQL. */
+  function campoMetadado(obj) {
+    if (obj.metadado == null) obj.metadado = '';
+    return h('div', { class: 'grupo', style: 'width:150px' }, h('label', { class: 'rotulo' }, 'Id do metadado'),
+      h('input', { value: obj.metadado, inputmode: 'numeric', placeholder: 'ex.: 128', title: 'Opcional. Número depois do 2º "_" no nome do arquivo (m_462_128_... = 128)',
+        oninput: e => { obj.metadado = e.target.value.replace(/\D/g, ''); e.target.value = obj.metadado; } }));
+  }
+
   function abrirDefinicoes(c) {
     const d = JSON.parse(JSON.stringify(c.definicoes));
     const fundo = h('div', { class: 'modal-fundo' });
@@ -166,16 +217,18 @@
     const selVi = h('select', { onchange: e => { vi.fonte = e.target.value; atualizarVi(); } },
       [['nenhum', 'Nenhum'], ['fixo', 'Valor fixo'], ['js', 'JavaScript'], ['sql', 'SQL (DuckDB)']]
         .map(([v, t]) => h('option', { value: v, selected: v === vi.fonte }, t)));
-    const btnTestVi = h('button', { class: 'btn', onclick: () => testar(vi.fonte, vi.valor, resVi, 'valor') }, icone('play'), 'Testar');
+    const btnTestVi = h('button', { class: 'btn', onclick: () => testar(vi.fonte, vi.valor, resVi, 'valor', vi.metadado) }, icone('play'), 'Testar');
+    const grpMdVi = campoMetadado(vi);
     function atualizarVi() {
       txtVi.classList.toggle('oculto', vi.fonte === 'nenhum');
+      grpMdVi.classList.toggle('oculto', vi.fonte !== 'sql');
       btnTestVi.classList.toggle('oculto', !['js', 'sql'].includes(vi.fonte));
       resVi.innerHTML = '';
       ajudaVi.innerHTML = {
         nenhum: 'O campo começa vazio ao clicar em <b>Novo</b>.',
         fixo: 'Texto usado como valor inicial. Datas no formato <code>2026-01-31</code>; booleano <code>true</code>/<code>false</code>.',
         js: 'Expressão ou corpo de função JavaScript. Ajudantes: <code>hoje()</code>, <code>agora()</code>, <code>hora()</code>, <code>inicioMes(n)</code>, <code>fimMes(n)</code>, <code>somarDias(n)</code>, <code>param(\'nome\')</code> (parâmetro da URL), <code>linhas</code> (registros atuais).<br>Ex.: <code>inicioMes()</code> · <code>return linhas.length + 1</code>',
-        sql: 'Consulta DuckDB; o valor é a 1ª coluna da 1ª linha. Use <code>{dados:ID_FORM}</code> para ler o CSV de outro formulário.<br>Ex.: <code>select max(CAST(CD_SETOR AS INT)) + 1 from {dados:cad_setor}</code>',
+        sql: 'Consulta DuckDB; o valor é a 1ª coluna da 1ª linha. Use <code>{dados:ID_FORM}</code> para ler o CSV de outro formulário.<br>Ex.: <code>select max(CAST(CD_SETOR AS INT)) + 1 from {dados:cad_setor}</code>' + AJUDA_METADADO,
       }[vi.fonte];
     }
 
@@ -195,14 +248,16 @@
       [['lista', 'Lista fixa'], ['form', 'Outro formulário (CSV)'], ['sql', 'SQL (DuckDB)'], ['js', 'JavaScript']]
         .map(([v, t]) => h('option', { value: v, selected: v === op.fonte }, t)));
     const btnTestOp = h('button', { class: 'btn', onclick: () => testarOpcoes() }, icone('play'), 'Testar');
+    const grpMdOp = campoMetadado(op);
     function atualizarOp() {
       txtOp.classList.toggle('oculto', op.fonte === 'form');
+      grpMdOp.classList.toggle('oculto', op.fonte !== 'sql');
       blocoOpForm.classList.toggle('oculto', op.fonte !== 'form');
       resOp.innerHTML = '';
       ajudaOp.innerHTML = {
         lista: 'Uma opção por linha no formato <code>código=descrição</code>.<br>Ex.:<br><code>1=Setor A</code><br><code>2=Setor B</code><br><code>3=Setor C</code>',
         form: 'Usa os registros já gravados de outro formulário como opções (ex.: um cadastro de setores).',
-        sql: 'Consulta DuckDB: 1ª coluna = código, 2ª coluna = descrição. <code>{dados:ID_FORM}</code> lê o CSV de outro formulário. Use <code>$NOME_CAMPO</code> para filtrar pelo valor de outro campo da mesma linha (lista dependente).<br>Ex.: <code>select CD_SETOR, DS_SETOR from {dados:cad_setor} order by DS_SETOR</code>',
+        sql: 'Consulta DuckDB: 1ª coluna = código, 2ª coluna = descrição. <code>{dados:ID_FORM}</code> lê o CSV de outro formulário. Use <code>$NOME_CAMPO</code> para filtrar pelo valor de outro campo da mesma linha (lista dependente).<br>Ex.: <code>select CD_SETOR, DS_SETOR from {dados:cad_setor} order by DS_SETOR</code>' + AJUDA_METADADO,
         js: 'Código JavaScript que retorna uma lista: <code>[[1,\'Setor A\'],[2,\'Setor B\']]</code> ou <code>[{valor:1,label:\'Setor A\'}]</code>. Disponível: <code>linha</code> (registro atual).',
       }[op.fonte];
     }
@@ -213,7 +268,7 @@
         return testar('sql', sql, resOp, 'lista');
       }
       if (op.fonte === 'lista') return mostrarTabela(resOp, ['código', 'descrição'], WK.parseLista(op.valor).map(o => [o.valor, o.label]));
-      return testar(op.fonte, op.valor, resOp, 'lista');
+      return testar(op.fonte, op.valor, resOp, 'lista', op.metadado);
     }
 
     // ---- outras definicoes
@@ -227,10 +282,10 @@
         h('button', { class: 'btn icone', title: 'Fechar', onclick: fechar }, icone('fechar'))),
       h('div', { class: 'corpo' },
         c.tipoInput === 'select' ? h('fieldset', {}, h('legend', {}, 'Opções da lista'),
-          h('div', { class: 'linha-campos', style: 'margin-bottom:8px' }, h('div', { class: 'grupo' }, h('label', { class: 'rotulo' }, 'Fonte'), selOp), btnTestOp),
+          h('div', { class: 'linha-campos', style: 'margin-bottom:8px' }, h('div', { class: 'grupo' }, h('label', { class: 'rotulo' }, 'Fonte'), selOp), grpMdOp, btnTestOp),
           txtOp, blocoOpForm, ajudaOp, resOp) : null,
         h('fieldset', {}, h('legend', {}, 'Valor inicial (ao clicar em Novo)'),
-          h('div', { class: 'linha-campos', style: 'margin-bottom:8px' }, h('div', { class: 'grupo' }, h('label', { class: 'rotulo' }, 'Fonte'), selVi), btnTestVi),
+          h('div', { class: 'linha-campos', style: 'margin-bottom:8px' }, h('div', { class: 'grupo' }, h('label', { class: 'rotulo' }, 'Fonte'), selVi), grpMdVi, btnTestVi),
           txtVi, ajudaVi, resVi),
         h('fieldset', {}, h('legend', {}, 'Comportamento'),
           h('div', { class: 'linha-campos' },
@@ -247,11 +302,11 @@
     atualizarVi(); atualizarOp();
   }
 
-  async function testar(fonte, codigo, alvo, modo) {
+  async function testar(fonte, codigo, alvo, modo, metadado) {
     alvo.innerHTML = '<div class="ajuda">Executando...</div>';
     try {
       if (fonte === 'sql') {
-        const r = await api('/sql/testar', { body: { sql: codigo } });
+        const r = await api('/sql/testar', { body: { sql: codigo, metadado: metadado || '' } });
         if (modo === 'valor') {
           alvo.innerHTML = '';
           alvo.appendChild(h('div', { class: 'ajuda' }, 'Valor: ', h('code', {}, r.linhas.length ? String(r.linhas[0][0]) : '(vazio)')));
@@ -300,6 +355,10 @@
         if (o.fonte === 'form' && (!o.formId || !o.campoValor)) erros.push(`${ref}: informe o formulário e o campo valor das opções.`);
         if (o.fonte !== 'form' && !String(o.valor).trim()) erros.push(`${ref}: defina as opções da lista.`);
       }
+    });
+    form.definicoes.chavesUnicas.forEach((g, i) => {
+      if (!g.length) erros.push(`Chave única ${i + 1}: marque ao menos um campo (ou remova a chave).`);
+      g.forEach(n => { if (!nomes.has(n)) erros.push(`Chave única ${i + 1}: o campo "${n}" não existe.`); });
     });
     return erros;
   }
@@ -454,6 +513,7 @@ Só a configuração é copiada (os registros não).`, 'Duplicar')) return;
     rotular('btnRegistros', 'tabela', 'Registros');
     rotular('btnSql', 'tabela', 'SQL');
     rotular('btnAddCampo', 'novo', 'Adicionar campo');
+    rotular('btnAddChave', 'novo', 'Chave única');
 
     WK.comboPesquisa($('selForm'));
     $('selForm').addEventListener('change', e => abrir(e.target.value));
@@ -465,6 +525,10 @@ Só a configuração é copiada (os registros não).`, 'Duplicar')) return;
     $('btnRegistros').addEventListener('click', () => {
       if (alterado) aviso('Salve o formulário para ver as alterações nos registros.');
       location.href = 'registro.html?id=' + encodeURIComponent(form.id) + '&voltar=1';
+    });
+    $('btnAddChave').addEventListener('click', () => {
+      form.definicoes.chavesUnicas.push([]);
+      marcarAlterado(); renderChaves();
     });
     $('btnAddCampo').addEventListener('click', () => {
       form.campos.push(campoVazio());
