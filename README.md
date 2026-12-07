@@ -73,21 +73,23 @@ Atualiza só o código. O `config.json` (com a `url_publica` do cliente) e as pa
 
 **Com Git** (instalado pela opção *b*): pare o serviço, rode `git pull` na pasta `C:\Program Files\weKnow\wkforms-v2` e suba o serviço de novo.
 
-**Sem Git**, no **PowerShell como administrador**:
+**Sem Git**, no **PowerShell como administrador** (se o serviço estiver aberto pelo `start.bat`, feche a janela dele antes):
 
-1. Pare o serviço. Se ele sobe com o Windows, rode `schtasks /End /TN "weKnow wkforms-v2"`. Se roda pelo `start.bat`, feche a janela dele.
-2. Baixe e copie a versão nova:
+1. Pare o serviço, baixe e copie a versão nova, e ative a inicialização de novo:
    ```powershell
+   schtasks /End /TN "weKnow wkforms-v2"
    cd "C:\Program Files\weKnow"
    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
    Invoke-WebRequest -UseBasicParsing "https://github.com/rafaelsds/wkforms-v2/archive/refs/heads/main.zip" -OutFile wkforms.zip
    Expand-Archive wkforms.zip -DestinationPath wkforms-novo -Force
    robocopy wkforms-novo\wkforms-v2-main wkforms-v2 /E /XD formularios dados backup lib /XF config.json
    Remove-Item wkforms.zip, wkforms-novo -Recurse -Force
+   & ".\wkforms-v2\ativar_inicializacao.bat"
    ```
-   O `robocopy` só sobrescreve e acrescenta arquivos; nada que exista só no cliente é apagado.
-3. Suba o serviço de novo: `schtasks /Run /TN "weKnow wkforms-v2"`, ou abra o `start.bat`.
-4. Confira a versão em `http://<servidor>:5600/api/status` e dê **Ctrl+F5** na tela do weKnow para carregar o JS novo.
+   - O `schtasks /End` para o serviço que sobe com o Windows. Se a inicialização automática não estiver ativa, ele só mostra um erro, e o script continua.
+   - O `robocopy` só sobrescreve e acrescenta arquivos; nada que exista só no cliente é apagado.
+   - O `ativar_inicializacao.bat` recria a tarefa agendada e já sobe o serviço. No fim, ele pede uma tecla para fechar.
+2. Confira a versão em `http://<servidor>:5600/api/status` e dê **Ctrl+F5** na tela do weKnow para carregar o JS novo.
 
 Chaves novas do `config.json` não precisam ser copiadas: o `server.py` tem valores padrão para elas. Só rode o `install.bat` de novo se a versão nova pedir outro pacote Python.
 
