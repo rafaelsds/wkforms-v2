@@ -8,12 +8,16 @@ setlocal EnableExtensions
 set "TAREFA=weKnow wkforms-v2"
 set "URL_ZIP=https://github.com/rafaelsds/wkforms-v2/archive/refs/heads/main.zip"
 
-REM --- precisa de administrador (pede elevacao se necessario) ---
+REM --- precisa de administrador ---
 net session >nul 2>&1
 if errorlevel 1 (
-    echo Solicitando permissao de administrador...
-    powershell -NoProfile -Command "Start-Process -FilePath '%~f0' -Verb RunAs"
-    exit /b
+    echo ======================================
+    echo  Execute como ADMINISTRADOR:
+    echo  clique com o botao direito no atualizar.bat
+    echo  e escolha "Executar como administrador".
+    echo ======================================
+    pause
+    exit /b 1
 )
 
 REM --- roda a partir de uma copia no TEMP, pois a atualizacao sobrescreve este arquivo ---
@@ -45,7 +49,7 @@ if errorlevel 1 (
 
 REM se ainda houver algo escutando na porta (ex.: start.bat aberto), oferece encerrar
 set "PORTA="
-for /f "delims=" %%P in ('powershell -NoProfile -Command "try { (Get-Content -Raw 'config.json' | ConvertFrom-Json).porta } catch {}"') do set "PORTA=%%P"
+for /f "tokens=2 delims=:, " %%P in ('findstr /c:"\"porta\"" config.json') do set "PORTA=%%P"
 if not defined PORTA set "PORTA=5600"
 ping -n 3 127.0.0.1 >nul
 set "PID="
@@ -127,10 +131,23 @@ REM ===== atualiza baixando o ZIP do GitHub =====
 set "TMPD=%TEMP%\wkforms_atualizacao"
 if exist "%TMPD%" rd /s /q "%TMPD%"
 mkdir "%TMPD%"
+set "CURL=%SystemRoot%\System32\curl.exe"
+set "TAR=%SystemRoot%\System32\tar.exe"
+if not exist "%CURL%" set "CURL="
+if not exist "%TAR%" set "CURL="
+if not defined CURL (
+    echo ERRO: curl.exe/tar.exe nao encontrados ^(Windows antigo^). Atualize pelos passos manuais do README.
+    exit /b 0
+)
 echo Baixando %URL_ZIP%
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -UseBasicParsing '%URL_ZIP%' -OutFile '%TMPD%\wkforms.zip'; Expand-Archive '%TMPD%\wkforms.zip' -DestinationPath '%TMPD%' -Force"
+"%CURL%" -fsSL -o "%TMPD%\wkforms.zip" "%URL_ZIP%"
 if errorlevel 1 (
     echo ERRO no download. Verifique a conexao com a internet.
+    exit /b 0
+)
+"%TAR%" -xf "%TMPD%\wkforms.zip" -C "%TMPD%"
+if errorlevel 1 (
+    echo ERRO ao extrair o ZIP.
     exit /b 0
 )
 if not exist "%TMPD%\wkforms-v2-main\server.py" (
