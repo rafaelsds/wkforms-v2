@@ -2,7 +2,7 @@
 
 Cadastro de formulários e registro de informações para o **weKnow**. As telas rodam num `iframe` dentro do painel do weKnow, e um serviço Python grava os arquivos no servidor.
 
-**Versão atual: 2.3.0** (definida em `VERSAO` no `server.py`; aparece discreta abaixo do título das telas e em `/api/status`).
+**Versão atual: 2.4.0** (definida em `VERSAO` no `server.py`; aparece discreta abaixo do título das telas e em `/api/status`).
 
 ```
 weKnow (painel DuckDB)                     Servidor
@@ -70,6 +70,14 @@ As páginas são servidas **pelo próprio serviço Python**, e o weKnow só exib
 ## Atualização
 
 Atualiza só o código. O `config.json` (com a `url_publica` do cliente) e as pastas `formularios`, `dados`, `backup` e `lib` não são alterados.
+
+**Pelo `atualizar.bat`** (recomendado): dê dois cliques no `atualizar.bat` da pasta do projeto e aceite o pedido de administrador. Ele:
+
+1. para o serviço e desativa a inicialização automática (remove a tarefa agendada). Se o serviço estiver aberto pelo `start.bat`, pergunta se pode encerrar o processo da porta;
+2. atualiza o código com `git pull` quando a pasta é um clone Git; senão, ou se o Git falhar, baixa o ZIP do GitHub e copia por cima com `robocopy`;
+3. mostra a versão antes e depois e pergunta se deseja ativar a inicialização automática de novo, já iniciando o serviço.
+
+Depois dê **Ctrl+F5** na tela do weKnow. Instalações anteriores à 2.4.0 não têm o `atualizar.bat`: atualize uma vez pelos passos abaixo, e a partir daí ele já estará na pasta.
 
 **Com Git** (instalado pela opção *b*): pare o serviço, rode `git pull` na pasta `C:\Program Files\weKnow\wkforms-v2` e suba o serviço de novo.
 
@@ -152,7 +160,7 @@ Usados pelos painéis 2 e 3 do `wkdata\5.2.240.wkdata`:
 {
   "id": "cad_metas",
   "descricao": "Metas por setor",
-  "versao": "2.3.0",
+  "versao": "2.4.0",
   "definicoes": { "porPagina": 0, "chavesUnicas": [["DT_INICIAL", "CD_SETOR", "TP_META"]] },
   "campos": [
     {
@@ -174,6 +182,7 @@ Usados pelos painéis 2 e 3 do `wkdata\5.2.240.wkdata`:
 
 ## Histórico de versões
 
+- **2.4.0**: `atualizar.bat` para atualizar com dois cliques (para o serviço, atualiza por Git ou ZIP e pergunta se reativa a inicialização).
 - **2.3.0**: tipo input **Mês/ano**: o usuário escolhe o mês (ex.: dezembro de 2026) e o CSV grava a data do dia 1 (`2026-12-01`).
 - **2.2.1**: `$CAMPO` de um campo ainda vazio vai como `NULL` no SQL (antes ia `''` e dava *Conversion Error* em colunas numéricas ao clicar em Novo).
 - **2.2.0**: campos *Número* exibidos no formato brasileiro (`1.234,56`), com opção **Separador de milhar** nas Definições. Só visual: o CSV continua com `1234.56`.
