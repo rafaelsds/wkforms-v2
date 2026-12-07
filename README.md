@@ -2,7 +2,7 @@
 
 Cadastro de formulários e registro de informações para o **weKnow**. As telas rodam num `iframe` dentro do painel do weKnow, e um serviço Python grava os arquivos no servidor.
 
-**Versão atual: 2.2.1** (definida em `VERSAO` no `server.py`; aparece discreta abaixo do título das telas e em `/api/status`).
+**Versão atual: 2.3.0** (definida em `VERSAO` no `server.py`; aparece discreta abaixo do título das telas e em `/api/status`).
 
 ```
 weKnow (painel DuckDB)                     Servidor
@@ -152,7 +152,7 @@ Usados pelos painéis 2 e 3 do `wkdata\5.2.240.wkdata`:
 {
   "id": "cad_metas",
   "descricao": "Metas por setor",
-  "versao": "2.2.1",
+  "versao": "2.3.0",
   "definicoes": { "porPagina": 0, "chavesUnicas": [["DT_INICIAL", "CD_SETOR", "TP_META"]] },
   "campos": [
     {
@@ -170,10 +170,11 @@ Usados pelos painéis 2 e 3 do `wkdata\5.2.240.wkdata`:
 
 `versao` é gravada pelo servidor a cada salvamento, com a versão do wkforms que gravou o arquivo.
 
-`dados/<id>.csv`: separado por `;`, UTF-8 com BOM e cabeçalho igual aos `nomeCampo`. Datas ficam como `AAAA-MM-DD`, data/hora como `AAAA-MM-DD HH:MM`, decimais com ponto e booleanos como `true`/`false`. Se um campo sair do formulário, a coluna dele continua preservada no CSV.
+`dados/<id>.csv`: separado por `;`, UTF-8 com BOM e cabeçalho igual aos `nomeCampo`. Datas ficam como `AAAA-MM-DD` (campos *Mês/ano* gravam sempre o dia 01, ex.: `2026-12-01`), data/hora como `AAAA-MM-DD HH:MM`, decimais com ponto e booleanos como `true`/`false`. Se um campo sair do formulário, a coluna dele continua preservada no CSV.
 
 ## Histórico de versões
 
+- **2.3.0**: tipo input **Mês/ano**: o usuário escolhe o mês (ex.: dezembro de 2026) e o CSV grava a data do dia 1 (`2026-12-01`).
 - **2.2.1**: `$CAMPO` de um campo ainda vazio vai como `NULL` no SQL (antes ia `''` e dava *Conversion Error* em colunas numéricas ao clicar em Novo).
 - **2.2.0**: campos *Número* exibidos no formato brasileiro (`1.234,56`), com opção **Separador de milhar** nas Definições. Só visual: o CSV continua com `1234.56`.
 - **2.1.2**: valor único e chaves únicas também validados no servidor ao gravar (antes só no navegador; uma tela aberta com JavaScript antigo conseguia gravar duplicados).

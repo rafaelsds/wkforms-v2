@@ -65,8 +65,25 @@
   const dadosAtivos = () => ativos().map(r => r.dados);
 
   /** Datas/hora no CSV ficam "AAAA-MM-DD HH:MM"; o input usa "T". */
-  const paraInput = (c, v) => (c.tipoInput === 'datetime-local' ? String(v || '').replace(' ', 'T').slice(0, 16) : (v ?? ''));
-  const paraCsv = (c, v) => (c.tipoInput === 'datetime-local' ? String(v || '').replace('T', ' ') : v);
+  // Mes/ano: a tela mostra 12/2026 (input "2026-12") e o CSV grava a data do dia 1: 2026-12-01.
+  const paraInput = (c, v) => {
+    if (c.tipoInput === 'datetime-local') return String(v || '').replace(' ', 'T').slice(0, 16);
+    if (c.tipoInput === 'month') return String(v || '').slice(0, 7);
+    return v ?? '';
+  };
+  function mesParaCsv(v) {
+    const s = String(v || '').trim();
+    let m = s.match(/^(\d{4})-(\d{1,2})(-\d{1,2})?$/);           // 2026-12 / 2026-12-15
+    if (m) return `${m[1]}-${m[2].padStart(2, '0')}-01`;
+    m = s.match(/^(\d{1,2})\/(\d{4})$/);                          // 12/2026 (navegador sem seletor de mes)
+    if (m) return `${m[2]}-${m[1].padStart(2, '0')}-01`;
+    return s;                                                      // invalido: a validacao de data aponta
+  }
+  const paraCsv = (c, v) => {
+    if (c.tipoInput === 'datetime-local') return String(v || '').replace('T', ' ');
+    if (c.tipoInput === 'month') return mesParaCsv(v);
+    return v;
+  };
 
   // ------------------------------------------------------------ numeros (so visual: o CSV continua 1234.56)
   const NUM_VALIDO = /^-?\d+(\.\d+)?$/;
@@ -104,6 +121,7 @@
       return o ? o.label + ' ' + v : v;
     }
     if (c.tipoInput === 'number') return formatarNumero(c, v);
+    if (c.tipoInput === 'month' && /^\d{4}-\d{2}/.test(v)) return v.slice(5, 7) + '/' + v.slice(0, 4);
     return v;
   }
 
@@ -303,7 +321,10 @@
     const linha = {};
     for (const c of campos) linha[c.nomeCampo] = c.tipoInput === 'checkbox' ? 'false' : '';
     for (const c of campos) {   // na ordem dos campos: um valor inicial pode usar os anteriores
-      if (c.definicoes.valorInicial.fonte !== 'nenhum') linha[c.nomeCampo] = String(await valorInicial(c, linha) ?? '');
+      if (c.definicoes.valorInicial.fonte !== 'nenhum') {
+        const v = String(await valorInicial(c, linha) ?? '');
+        linha[c.nomeCampo] = c.tipoInput === 'month' ? mesParaCsv(v) : v;   // mes/ano sempre dia 01
+      }
     }
     const r = { id: ++seq, dados: linha, original: null, estado: 'novo' };
     registros.push(r);

@@ -127,6 +127,7 @@
     ['textarea', 'Texto longo'],
     ['number', 'Número'],
     ['date', 'Data'],
+    ['month', 'Mês/ano'],
     ['datetime-local', 'Data e hora'],
     ['time', 'Hora'],
     ['select', 'Lista (select)'],
@@ -142,7 +143,7 @@
     ['booleano', 'Booleano'],
   ];
   const DADO_PADRAO_POR_INPUT = {
-    text: 'texto', textarea: 'texto', number: 'decimal', date: 'data',
+    text: 'texto', textarea: 'texto', number: 'decimal', date: 'data', month: 'data',
     'datetime-local': 'datahora', time: 'hora', checkbox: 'booleano', select: 'texto',
   };
 
