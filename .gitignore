@@ -1,6 +1,8 @@
 # dependencias instaladas pelo install.bat
 lib/
 __pycache__/
+# log do servico (tarefa agendada)
+wkforms.log*
 *.tmp
 
 # dados do servidor (criados automaticamente pelo servico; nao versionar)
