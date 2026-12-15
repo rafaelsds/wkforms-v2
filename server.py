@@ -715,7 +715,7 @@ def gerar_xml_servico(destino):
     from xml.sax.saxutils import escape
     xml = f"""<service>
   <id>wkforms-v2</id>
-  <name>weKnow wkforms-v2</name>
+  <name>weKnow - wkforms-v2</name>
   <description>Servico dos formularios do weKnow (wkforms-v2). Criado pelo instalar_servico.bat.</description>
   <executable>{escape(sys.executable)}</executable>
   <arguments>-u "{escape(os.path.join(BASE_DIR, "server.py"))}"</arguments>

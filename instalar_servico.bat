@@ -66,5 +66,5 @@ if errorlevel 1 (
 )
 echo.
 echo Servico "%SERVICO%" instalado e iniciado. Ele sobe junto com o Windows.
-echo Para gerenciar: services.msc ^(weKnow wkforms-v2^). Para remover: remover_servico.bat
+echo Para gerenciar: services.msc ^(weKnow - wkforms-v2^). Para remover: remover_servico.bat
 pause
