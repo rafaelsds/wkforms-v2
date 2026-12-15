@@ -1,6 +1,6 @@
 @echo off
 REM Instala as dependencias do wkforms-v2 (duckdb) DENTRO da pasta do projeto: <projeto>\lib
-REM Assim o servico enxerga o duckdb seja qual for o usuario que o executa (SYSTEM, tarefa agendada, outro login).
+REM Assim o servico enxerga o duckdb seja qual for o usuario que o executa (SYSTEM, servico do Windows, outro login).
 REM Execute como ADMINISTRADOR quando o projeto estiver em C:\Program Files.
 call "%~dp0dir_python.bat" || exit /b 1
 set "LIB_DIR=%~dp0lib"
@@ -40,5 +40,5 @@ echo  (se estiver com localhost, troca pelo IP desta maquina)
 echo ======================================
 "%PYTHON_PATH%" -s "%~dp0server.py" --configurar-url
 echo.
-echo Instalacao concluida. Reinicie o servico (start.bat ou desativar/ativar_inicializacao.bat).
+echo Instalacao concluida. Para rodar como servico do Windows, execute o instalar_servico.bat como administrador.
 pause

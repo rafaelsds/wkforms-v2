@@ -1,7 +1,7 @@
 # dependencias instaladas pelo install.bat
 lib/
 __pycache__/
-# log do servico (tarefa agendada)
+# log das versoes antigas (tarefa agendada)
 wkforms.log*
 # servico do Windows (WinSW): configuracao gerada na instalacao e logs
 wkforms-servico.xml

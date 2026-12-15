@@ -35,27 +35,6 @@ if LIB_DIR not in sys.path:
     sys.path.insert(0, LIB_DIR)
 WEB_DIR = os.path.join(BASE_DIR, "web")
 
-# Com --log (usado pela tarefa agendada, que nao tem janela), a saida vai para wkforms.log.
-# Ao passar de 5 MB, o log atual vira wkforms.log.1 (so uma copia antiga e mantida).
-LOG_ARQUIVO = os.path.join(BASE_DIR, "wkforms.log")
-LOG_MAX_BYTES = 5 * 1024 * 1024
-
-
-def iniciar_log():
-    try:
-        if os.path.exists(LOG_ARQUIVO) and os.path.getsize(LOG_ARQUIVO) > LOG_MAX_BYTES:
-            os.replace(LOG_ARQUIVO, LOG_ARQUIVO + ".1")
-        arq = open(LOG_ARQUIVO, "a", encoding="utf-8", buffering=1, errors="replace")
-    except OSError:
-        return
-    sys.stdout = sys.stderr = arq
-    print()
-    print(f"[{datetime.now():%d/%m/%Y %H:%M:%S}] iniciando wkforms-v2 {VERSAO}")
-
-
-if "--log" in sys.argv:
-    iniciar_log()
-
 CONFIG_PADRAO = {
     "host": "0.0.0.0",
     "porta": 5600,
@@ -729,70 +708,6 @@ def configurar_url_publica():
     return 0
 
 
-def gerar_xml_tarefa(destino, usuario="S-1-5-18"):
-    """Usado pelo ativar_inicializacao.bat: grava o XML da tarefa agendada que sobe o servico.
-    Comparado ao "schtasks /Create /SC ONSTART" simples:
-      - espera 1 minuto apos o boot (rede e disco prontos);
-      - sem limite de tempo (o padrao do schtasks encerra a tarefa apos 3 dias);
-      - roda tambem na bateria;
-      - se a tarefa nao conseguir iniciar, tenta de novo 3 vezes, a cada 1 minuto;
-      - saida gravada em wkforms.log (--log)."""
-    from xml.sax.saxutils import escape
-    nivel = "HighestAvailable" if usuario == "S-1-5-18" else "LeastPrivilege"
-    xml = f"""<?xml version="1.0" encoding="UTF-16"?>
-<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <RegistrationInfo>
-    <Description>wkforms-v2 (weKnow) - servico dos formularios. Criado pelo ativar_inicializacao.bat.</Description>
-  </RegistrationInfo>
-  <Triggers>
-    <BootTrigger>
-      <Enabled>true</Enabled>
-      <Delay>PT1M</Delay>
-    </BootTrigger>
-  </Triggers>
-  <Principals>
-    <Principal id="Author">
-      <UserId>{escape(usuario)}</UserId>
-      <RunLevel>{nivel}</RunLevel>
-    </Principal>
-  </Principals>
-  <Settings>
-    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
-    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
-    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
-    <AllowHardTerminate>true</AllowHardTerminate>
-    <StartWhenAvailable>true</StartWhenAvailable>
-    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
-    <IdleSettings>
-      <StopOnIdleEnd>false</StopOnIdleEnd>
-      <RestartOnIdle>false</RestartOnIdle>
-    </IdleSettings>
-    <AllowStartOnDemand>true</AllowStartOnDemand>
-    <Enabled>true</Enabled>
-    <Hidden>false</Hidden>
-    <RunOnlyIfIdle>false</RunOnlyIfIdle>
-    <WakeToRun>false</WakeToRun>
-    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
-    <Priority>5</Priority>
-    <RestartOnFailure>
-      <Interval>PT1M</Interval>
-      <Count>3</Count>
-    </RestartOnFailure>
-  </Settings>
-  <Actions Context="Author">
-    <Exec>
-      <Command>"{escape(sys.executable)}"</Command>
-      <Arguments>"{escape(os.path.join(BASE_DIR, "server.py"))}" --log</Arguments>
-      <WorkingDirectory>{escape(BASE_DIR)}</WorkingDirectory>
-    </Exec>
-  </Actions>
-</Task>
-"""
-    with open(destino, "w", encoding="utf-16") as f:
-        f.write(xml)
-    return 0
-
-
 def gerar_xml_servico(destino):
     """Usado pelo instalar_servico.bat: grava o XML do WinSW (wkforms-servico.exe), que roda o
     server.py como servico do Windows: inicio automatico (atrasado), sem precisar de login,
@@ -829,7 +744,4 @@ if __name__ == "__main__":
         sys.exit(gerar_xml_servico(sys.argv[sys.argv.index("--xml-servico") + 1]))
     if "--configurar-url" in sys.argv:
         sys.exit(configurar_url_publica())
-    if "--xml-tarefa" in sys.argv:
-        i = sys.argv.index("--xml-tarefa")
-        sys.exit(gerar_xml_tarefa(*sys.argv[i + 1:i + 3]))
     main()
