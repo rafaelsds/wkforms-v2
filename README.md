@@ -2,7 +2,7 @@
 
 Cadastro de formulários e registro de informações para o **weKnow**. As telas rodam num `iframe` dentro do painel do weKnow, e um serviço Python grava os arquivos no servidor.
 
-**Versão atual: 2.4.3** (definida em `VERSAO` no `server.py`; aparece discreta abaixo do título das telas e em `/api/status`).
+**Versão atual: 2.5.0** (definida em `VERSAO` no `server.py`; aparece discreta abaixo do título das telas e em `/api/status`).
 
 ```
 weKnow (painel DuckDB)                     Servidor
@@ -42,11 +42,19 @@ As páginas são servidas **pelo próprio serviço Python**, e o weKnow só exib
    **c) Manualmente:** copie a pasta `wkforms-v2` de outra máquina (ou do ZIP baixado pelo navegador em *Code → Download ZIP*) para `C:\Program Files\weKnow\`. Se baixou pelo navegador, libere os arquivos com `Get-ChildItem "C:\Program Files\weKnow\wkforms-v2" -Recurse | Unblock-File`.
 2. Rode o `install.bat` **como administrador**. Ele localiza o Python, instala o `duckdb` dentro do projeto (pasta `lib\`, que o serviço carrega independente do usuário que o executa) e, se o `url_publica` do `config.json` estiver com `localhost`, troca pelo IP desta máquina. Se os usuários acessam o servidor por nome ou outro IP, ajuste o `url_publica` à mão.
    - Para conferir: abra `http://<servidor>:5600/api/status`. O item `duckdb` mostra a versão e a pasta carregada, ou o erro real; `python` e `usuario` mostram com qual Python e usuário o serviço está rodando. O console do `start.bat` também mostra isso ao iniciar.
-3. Rode o `start.bat` para iniciar o serviço. Para subir junto com o Windows, rode `ativar_inicializacao.bat` como administrador. Para desfazer, rode `desativar_inicializacao.bat` como administrador (para o serviço e remove a tarefa).
-   - O `ativar_inicializacao.bat` não cria um serviço do Windows: cria a **tarefa agendada** "weKnow wkforms-v2", que roda como `SYSTEM` **1 minuto após o boot**, sem limite de tempo e também na bateria, e já inicia o serviço.
-   - Se a rede ainda não estiver pronta, o serviço tenta abrir a porta de novo por até 2 minutos.
-   - Sem janela, a saída do serviço (início, erros e acessos) vai para `wkforms.log`, na pasta do projeto. Ao passar de 5 MB, vira `wkforms.log.1`.
-   - Para conferir a tarefa: `schtasks /Query /TN "weKnow wkforms-v2" /V /FO LIST`.
+3. Rode o `start.bat` para testar o serviço numa janela. Para subir junto com o Windows, escolha **uma** das opções abaixo (as duas usam a mesma porta, por isso cada script remove a outra ou avisa):
+   - **a) Serviço do Windows (recomendado):** rode `instalar_servico.bat` como administrador. Para desfazer, `remover_servico.bat`.
+     - Usa o [WinSW](https://github.com/winsw/winsw) (`wkforms-servico.exe`, licença MIT, já incluído no projeto) para rodar o `server.py` como o serviço **weKnow wkforms-v2** (`services.msc`).
+     - Sobe com o Windows sem precisar de login (início automático atrasado) e **reinicia sozinho se o processo cair** (10 s, 30 s e 60 s).
+     - A configuração é gerada na instalação em `wkforms-servico.xml`, com o Python e a pasta desta máquina. Se trocar o Python ou mover a pasta, rode o `instalar_servico.bat` de novo.
+     - Log em `wkforms-servico.out.log` (início e acessos), `wkforms-servico.err.log` (erros) e `wkforms-servico.wrapper.log` (o próprio WinSW), na pasta do projeto, com rotação a cada 5 MB.
+     - Para conferir: `sc query wkforms-v2`.
+   - **b) Tarefa agendada:** rode `ativar_inicializacao.bat` como administrador. Para desfazer, `desativar_inicializacao.bat`.
+     - Cria a tarefa "weKnow wkforms-v2", que roda como `SYSTEM` **1 minuto após o boot** (também sem login), sem limite de tempo e também na bateria, e já inicia o serviço.
+     - Se o processo cair depois de rodando, a tarefa **não** o sobe de novo; só no próximo boot.
+     - A saída do serviço vai para `wkforms.log`, na pasta do projeto. Ao passar de 5 MB, vira `wkforms.log.1`.
+     - Para conferir: `schtasks /Query /TN "weKnow wkforms-v2" /V /FO LIST`.
+   - Nas duas, se a rede ainda não estiver pronta, o serviço tenta abrir a porta de novo por até 2 minutos.
 4. Libere a porta no firewall do servidor (ex.: `5600/TCP`).
 5. No weKnow, importe o arquivo `wkdata\5.2.240.wkdata` para criar os painéis de exemplo, na pasta **WK Forms v2**:
    - **1 - Geração de Fórmulario**: tela de cadastro de formulários;
@@ -79,20 +87,22 @@ Atualiza só o código. O `config.json` (com a `url_publica` do cliente) e as pa
 
 **Sem Git**, no **PowerShell como administrador** (se o serviço estiver aberto pelo `start.bat`, feche a janela dele antes):
 
-1. Pare o serviço, baixe e copie a versão nova, e ative a inicialização de novo:
+1. Pare o serviço, baixe e copie a versão nova, e suba o serviço de novo:
    ```powershell
-   schtasks /End /TN "weKnow wkforms-v2"
+   $servico = Get-Service wkforms-v2 -ErrorAction SilentlyContinue
+   if ($servico) { Stop-Service wkforms-v2 } else { schtasks /End /TN "weKnow wkforms-v2" }
    cd "C:\Program Files\weKnow"
    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
    Invoke-WebRequest -UseBasicParsing "https://github.com/rafaelsds/wkforms-v2/archive/refs/heads/main.zip" -OutFile wkforms.zip
    Expand-Archive wkforms.zip -DestinationPath wkforms-novo -Force
    robocopy wkforms-novo\wkforms-v2-main wkforms-v2 /E /XD formularios dados backup lib /XF config.json
    Remove-Item wkforms.zip, wkforms-novo -Recurse -Force
-   & ".\wkforms-v2\ativar_inicializacao.bat"
+   if ($servico) { Start-Service wkforms-v2 } else { & ".\wkforms-v2\ativar_inicializacao.bat" }
    ```
-   - O `schtasks /End` para o serviço que sobe com o Windows. Se a inicialização automática não estiver ativa, ele só mostra um erro, e o script continua.
+   - Se o serviço do Windows estiver instalado, ele é parado e iniciado de novo. Senão, o `schtasks /End` para a tarefa agendada (se ela não existir, só mostra um erro, e o script continua).
    - O `robocopy` só sobrescreve e acrescenta arquivos; nada que exista só no cliente é apagado.
-   - O `ativar_inicializacao.bat` recria a tarefa agendada e já sobe o serviço. No fim, ele pede uma tecla para fechar.
+   - Sem o serviço do Windows, o `ativar_inicializacao.bat` recria a tarefa agendada e já sobe o serviço. No fim, ele pede uma tecla para fechar.
+   - Para trocar a tarefa agendada pelo serviço do Windows, rode depois o `instalar_servico.bat` como administrador.
 2. Confira a versão em `http://<servidor>:5600/api/status` e dê **Ctrl+F5** na tela do weKnow para carregar o JS novo.
 
 Chaves novas do `config.json` não precisam ser copiadas: o `server.py` tem valores padrão para elas. Só rode o `install.bat` de novo se a versão nova pedir outro pacote Python.
@@ -158,7 +168,7 @@ Usados pelos painéis 2 e 3 do `wkdata\5.2.240.wkdata`:
 {
   "id": "cad_metas",
   "descricao": "Metas por setor",
-  "versao": "2.4.3",
+  "versao": "2.5.0",
   "definicoes": { "porPagina": 0, "chavesUnicas": [["DT_INICIAL", "CD_SETOR", "TP_META"]] },
   "campos": [
     {
@@ -180,6 +190,7 @@ Usados pelos painéis 2 e 3 do `wkdata\5.2.240.wkdata`:
 
 ## Histórico de versões
 
+- **2.5.0**: `instalar_servico.bat` / `remover_servico.bat`: roda o wkforms como **serviço do Windows** pelo WinSW (incluído como `wkforms-servico.exe`), com reinício automático se o processo cair.
 - **2.4.3**: inicialização automática mais robusta: a tarefa sobe 1 minuto após o boot, sem o limite de 3 dias do `schtasks` e sem a restrição de bateria; o serviço tenta abrir a porta por até 2 minutos e grava a saída em `wkforms.log`. Rode o `ativar_inicializacao.bat` de novo para recriar a tarefa.
 - **2.4.2**: removido o `atualizar.bat` (bloqueado pelo antivírus em clientes); a atualização volta a ser pelos passos manuais.
 - **2.4.1**: `atualizar.bat` sem PowerShell (download com `curl`/`tar` do Windows e sem autoelevação), para não ser bloqueado pelo antivírus.

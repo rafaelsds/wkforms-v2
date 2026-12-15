@@ -3,6 +3,10 @@ lib/
 __pycache__/
 # log do servico (tarefa agendada)
 wkforms.log*
+# servico do Windows (WinSW): configuracao gerada na instalacao e logs
+wkforms-servico.xml
+wkforms-servico*.log
+wkforms-servico*.log.*
 *.tmp
 
 # dados do servidor (criados automaticamente pelo servico; nao versionar)

@@ -26,7 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
 # Versao do projeto (exibida no cabecalho das telas e gravada no JSON de cada formulario salvo)
-VERSAO = "2.4.3"
+VERSAO = "2.5.0"
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 # Pacotes instalados pelo install.bat ficam em <projeto>\lib (independe do usuario que roda o servico).
@@ -793,7 +793,40 @@ def gerar_xml_tarefa(destino, usuario="S-1-5-18"):
     return 0
 
 
+def gerar_xml_servico(destino):
+    """Usado pelo instalar_servico.bat: grava o XML do WinSW (wkforms-servico.exe), que roda o
+    server.py como servico do Windows: inicio automatico (atrasado), sem precisar de login,
+    reinicio automatico se o processo cair e log com rotacao por tamanho."""
+    from xml.sax.saxutils import escape
+    xml = f"""<service>
+  <id>wkforms-v2</id>
+  <name>weKnow wkforms-v2</name>
+  <description>Servico dos formularios do weKnow (wkforms-v2). Criado pelo instalar_servico.bat.</description>
+  <executable>{escape(sys.executable)}</executable>
+  <arguments>-u "{escape(os.path.join(BASE_DIR, "server.py"))}"</arguments>
+  <workingdirectory>{escape(BASE_DIR)}</workingdirectory>
+  <startmode>Automatic</startmode>
+  <delayedAutoStart>true</delayedAutoStart>
+  <onfailure action="restart" delay="10 sec"/>
+  <onfailure action="restart" delay="30 sec"/>
+  <onfailure action="restart" delay="60 sec"/>
+  <resetfailure>1 hour</resetfailure>
+  <stoptimeout>15 sec</stoptimeout>
+  <logpath>{escape(BASE_DIR)}</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>5120</sizeThreshold>
+    <keepFiles>2</keepFiles>
+  </log>
+</service>
+"""
+    with open(destino, "w", encoding="utf-8") as f:
+        f.write(xml)
+    return 0
+
+
 if __name__ == "__main__":
+    if "--xml-servico" in sys.argv:
+        sys.exit(gerar_xml_servico(sys.argv[sys.argv.index("--xml-servico") + 1]))
     if "--configurar-url" in sys.argv:
         sys.exit(configurar_url_publica())
     if "--xml-tarefa" in sys.argv:

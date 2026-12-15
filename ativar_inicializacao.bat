@@ -13,6 +13,14 @@ if errorlevel 1 (
     exit /b 1
 )
 
+sc query "wkforms-v2" >nul 2>&1
+if not errorlevel 1 (
+    echo O servico do Windows "wkforms-v2" esta instalado ^(instalar_servico.bat^).
+    echo Use so um dos dois: rode o remover_servico.bat antes de ativar a tarefa agendada.
+    pause
+    exit /b 1
+)
+
 call "%~dp0dir_python.bat" || exit /b 1
 
 "%PYTHON_PATH%" -s "%~dp0server.py" --xml-tarefa "%XML%"
