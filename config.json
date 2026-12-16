@@ -1,7 +1,6 @@
 {
     "host": "127.0.0.1",
     "porta": 5600,
-    "url_publica": "http://localhost/wkforms",
     "altura_iframe": "calc(100vh - 110px)",
     "altura_iframe_filtros": "calc(100vh - 160px)",
     "dir_formularios": "formularios",

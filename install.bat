@@ -62,7 +62,7 @@ echo.
 echo ======================================
 echo  Apache do weKnow e config.json:
 echo  copia o httpd_wkforms.conf para Apache\conf, confere o Include no httpd.conf
-echo  e, com o Include, ajusta host e url_publica para publicar por /wkforms/
+echo  e, com o Include, ajusta o host do config.json para 127.0.0.1
 echo ======================================
 "%PYTHON_PATH%" -s "%~dp0server.py" --configurar-apache "%~1"
 call :religar_servico
