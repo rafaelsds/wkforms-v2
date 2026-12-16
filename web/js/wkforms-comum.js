@@ -2,8 +2,21 @@
 (function (global) {
   'use strict';
 
-  // As paginas sao servidas pelo proprio servico Python, entao a API esta na mesma origem.
-  const API = location.origin + '/api';
+  // As paginas e a API vem do mesmo servico. URL relativa a pagina: funciona tanto direto
+  // (http://servidor:5600/form.html -> /api) quanto pelo proxy do Apache (/wkforms/form.html -> /wkforms/api).
+  const API = new URL('api', location.href).href;
+
+  // Sem sessao valida no weKnow (HTTP 401): cobre a tela com o aviso para entrar de novo.
+  function semSessao(msg) {
+    if (document.getElementById('sem-sessao')) return;
+    const capa = document.createElement('div');
+    capa.id = 'sem-sessao';
+    capa.innerHTML = '<div class="sem-sessao-caixa"><strong>Sessão do weKnow expirada</strong>'
+      + '<p></p><button type="button">Tentar de novo</button></div>';
+    capa.querySelector('p').textContent = msg || 'Entre no weKnow e abra a tela de novo.';
+    capa.querySelector('button').onclick = () => location.reload();
+    document.body.appendChild(capa);
+  }
 
   async function api(caminho, opcoes = {}) {
     const cfg = { method: opcoes.method || 'GET', headers: {} };
@@ -21,6 +34,7 @@
     let dados = null;
     try { dados = await resp.json(); } catch (e) { /* sem corpo */ }
     if (!resp.ok) {
+      if (resp.status === 401) semSessao(dados && dados.erro);
       const erro = new Error((dados && dados.erro) || ('Erro HTTP ' + resp.status));
       erro.status = resp.status;
       throw erro;

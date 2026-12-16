@@ -2,22 +2,25 @@
 
 Cadastro de formulários e registro de informações para o **weKnow**. As telas rodam num `iframe` dentro do painel do weKnow, e um serviço Python grava os arquivos no servidor.
 
-**Versão atual: 2.5.0** (definida em `VERSAO` no `server.py`; aparece discreta abaixo do título das telas e em `/api/status`).
+**Versão atual: 2.6.0** (definida em `VERSAO` no `server.py`; aparece discreta abaixo do título das telas e em `/api/status`).
 
 ```
 weKnow (painel DuckDB)                     Servidor
 ┌──────────────────────────────┐          ┌──────────────────────────────────────────┐
-│ SELECT '<iframe src=...>'    │  iframe  │ server.py  (porta 5600)                  │
+│ SELECT '<iframe src=...>'    │  iframe  │ server.py  (127.0.0.1:5600, via Apache)  │
 │   ┌────────────────────────┐ │ ───────► │  ├─ web/            páginas HTML/JS/CSS  │
 │   │ form.html / registro   │ │  fetch   │  ├─ formularios/    <id>.json  (config)  │
 │   └────────────────────────┘ │ ───────► │  ├─ dados/          <id>.csv   (dados)   │
-└──────────────────────────────┘   /api   │  └─ backup/         cópias automáticas   │
+└──────────────────────────────┘ /wkforms │  └─ backup/         cópias automáticas   │
                                           └──────────────────────────────────────────┘
 ```
 
-As páginas são servidas **pelo próprio serviço Python**, e o weKnow só exibe o `iframe`. Assim:
-- não é preciso copiar JS/CSS para `server/www/data` do weKnow;
-- a CSP do Apache do weKnow (`script-src`, `unsafe-eval`, `connect-src`) não interfere, porque a página do iframe tem origem própria. Basta que `frame-src` permita a URL do serviço (o padrão do weKnow já é `frame-src *`).
+As páginas são servidas **pelo próprio serviço Python**, e o weKnow só exibe o `iframe`, sem copiar JS/CSS para `server/www/data` do weKnow.
+
+O serviço escuta só em `127.0.0.1` e é publicado pelo **Apache do weKnow** em `http://<servidor>/wkforms/` (proxy reverso). Assim:
+- `http://<servidor>:5600` não abre de fora: só pelo endereço do weKnow;
+- a API só responde a quem está **logado no weKnow** (ver [Login](#login));
+- o wkforms usa o mesmo HTTP/HTTPS do weKnow.
 
 ## Instalação
 
@@ -40,8 +43,8 @@ As páginas são servidas **pelo próprio serviço Python**, e o weKnow só exib
    ```
 
    **c) Manualmente:** copie a pasta `wkforms-v2` de outra máquina (ou do ZIP baixado pelo navegador em *Code → Download ZIP*) para `C:\Program Files\weKnow\`. Se baixou pelo navegador, libere os arquivos com `Get-ChildItem "C:\Program Files\weKnow\wkforms-v2" -Recurse | Unblock-File`.
-2. Rode o `install.bat` **como administrador**. Ele localiza o Python, instala o `duckdb` dentro do projeto (pasta `lib\`, que o serviço carrega independente do usuário que o executa) e, se o `url_publica` do `config.json` estiver com `localhost`, troca pelo IP desta máquina. Se os usuários acessam o servidor por nome ou outro IP, ajuste o `url_publica` à mão.
-   - Para conferir: abra `http://<servidor>:5600/api/status`. O item `duckdb` mostra a versão e a pasta carregada, ou o erro real; `python` e `usuario` mostram com qual Python e usuário o serviço está rodando. O console do `start.bat` também mostra isso ao iniciar.
+2. Rode o `install.bat` **como administrador**. Ele localiza o Python, instala o `duckdb` dentro do projeto (pasta `lib\`, que o serviço carrega independente do usuário que o executa) e, se o `url_publica` do `config.json` estiver com `localhost`, troca pelo IP desta máquina (ex.: `http://192.168.0.100/wkforms`). Por fim, prepara o Apache do weKnow (ver passo 4). Se os usuários acessam o weKnow por nome, outro IP ou `https://`, ajuste o `url_publica` à mão: deve ser o endereço do weKnow seguido de `/wkforms`.
+   - Para conferir: logado no weKnow, abra `http://<servidor>/wkforms/api/status`. O item `duckdb` mostra a versão e a pasta carregada, ou o erro real; `python` e `usuario` mostram com qual Python e usuário o serviço está rodando. Sem login, o status mostra só a versão (`"login": false`). O console do `start.bat` também mostra isso ao iniciar.
 3. Rode o `instalar_servico.bat` **como administrador**. Ele instala e inicia o serviço do Windows **weKnow - wkforms-v2** (`services.msc`; nome interno `wkforms-v2`, usado em `sc` e `Stop-Service`). Para remover, rode `remover_servico.bat` como administrador. O `start.bat` serve só para testar numa janela, com o serviço parado (os dois usam a mesma porta).
    - Usa o [WinSW](https://github.com/winsw/winsw) (`wkforms-servico.exe`, licença MIT, já incluído no projeto) para rodar o `server.py` como serviço.
    - Sobe com o Windows sem precisar de login (início automático atrasado) e **reinicia sozinho se o processo cair** (10 s, 30 s e 60 s). Se a rede ainda não estiver pronta no boot, o serviço tenta abrir a porta de novo por até 2 minutos.
@@ -49,7 +52,17 @@ As páginas são servidas **pelo próprio serviço Python**, e o weKnow só exib
    - Log em `wkforms-servico.out.log` (início e acessos), `wkforms-servico.err.log` (erros) e `wkforms-servico.wrapper.log` (o próprio WinSW), na pasta do projeto, com rotação a cada 5 MB.
    - Para conferir: `sc query wkforms-v2`.
    - Instalações antigas com a tarefa agendada (`ativar_inicializacao.bat`): o `instalar_servico.bat` remove a tarefa automaticamente.
-4. Libere a porta no firewall do servidor (ex.: `5600/TCP`).
+4. Publique o wkforms pelo Apache do weKnow:
+   - o `install.bat` (passo 2) procura o Apache do weKnow uma pasta acima do projeto, em `..\Apache\conf` ou `..\<subpasta>\Apache\conf` (ex.: `C:\Program Files\weKnow\Oficial\Apache\conf`), e copia para lá o [`apache/httpd_wkforms.conf`](apache/httpd_wkforms.conf), já com a `porta` do `config.json`. Se a cópia anterior tiver sido alterada, ela é guardada como `httpd_wkforms.conf.bak`. Se o Apache estiver em outro lugar, informe a pasta: `install.bat "D:\weKnow\Apache\conf"`;
+   - em seguida ele confere se o `httpd.conf` já tem o `Include`. **Ele não altera o `httpd.conf`**: se faltar, mostra uma **OBSERVAÇÃO** com o arquivo e a linha a acrescentar. Acrescente no final do `httpd.conf`:
+     ```apache
+     Include conf/httpd_wkforms.conf
+     ```
+   - reinicie o Apache do weKnow. O `httpd_wkforms.conf` carrega o `mod_proxy` e repassa `/wkforms/` para `http://127.0.0.1:5600/`;
+   - sem o `install.bat` (ou se a cópia falhar por falta de permissão), copie o `apache\httpd_wkforms.conf` à mão para a pasta `conf` do Apache e acrescente a mesma linha;
+   - **não** libere a porta 5600 no firewall: ela só é usada pelo Apache, na própria máquina;
+   - atualizações do weKnow podem sobrescrever o `httpd.conf` ou a pasta `conf`: se `/wkforms/` parar de abrir depois de atualizar o weKnow, rode o `install.bat` de novo e confira a observação do `Include`;
+   - se mudar a `porta` no `config.json`, rode o `install.bat` de novo para atualizar a cópia e reinicie o Apache.
 5. No weKnow, importe o arquivo `wkdata\5.2.240.wkdata` para criar os painéis de exemplo, na pasta **WK Forms v2**:
    - **1 - Geração de Fórmulario**: tela de cadastro de formulários;
    - **2 - Cadastro Setor**: tela de registros do cadastro de setores;
@@ -57,14 +70,17 @@ As páginas são servidas **pelo próprio serviço Python**, e o weKnow só exib
 
    Os SQLs desses painéis também estão na pasta `sql/` (`01_cadastro_formulario.sql`, `02_registros.sql` e `03_consultar_dados.sql`, este com um exemplo de leitura dos CSVs em outros painéis).
 
-> **HTTPS:** se o weKnow for acessado por `https://`, o navegador bloqueia um iframe `http://` (conteúdo misto). Nesse caso, publique o serviço atrás do Apache com HTTPS (proxy reverso) e ajuste `url_publica`.
+> **HTTPS:** como o wkforms é publicado pelo Apache do weKnow, ele usa o mesmo protocolo. Se o weKnow for acessado por `https://`, use `https://<servidor>/wkforms` no `url_publica` (o proxy de `/wkforms/` vale para as duas portas do Apache).
 
 ### config.json
 
 | chave | padrão | descrição |
 |---|---|---|
-| `host` / `porta` | `0.0.0.0` / `5600` | onde o serviço escuta (IPv4 e IPv6) |
-| `url_publica` | `http://localhost:5600` | URL usada no `src` do iframe (lida pelos SQLs do weKnow) |
+| `host` / `porta` | `127.0.0.1` / `5600` | onde o serviço escuta. `127.0.0.1`: só a própria máquina (o Apache do weKnow). `0.0.0.0` abre para a rede (não recomendado) |
+| `url_publica` | `http://localhost/wkforms` | URL usada no `src` do iframe (lida pelos SQLs do weKnow): endereço do weKnow + `/wkforms` |
+| `exigir_login` | `true` | a API só responde a quem está logado no weKnow (ver [Login](#login)) |
+| `weknow_url` | `http://127.0.0.1/weknow` | endereço da API do weKnow usado para validar a sessão. Deve ser o **mesmo weKnow** em que os usuários fazem login |
+| `origens_permitidas` | `[]` | endereços extras (ex.: `"https://weknow.empresa.com.br"`) aceitos em gravações, além do próprio endereço do wkforms |
 | `altura_iframe` | `calc(100vh - 110px)` | altura do iframe no weKnow para painéis **sem** barra de filtros: a altura da janela menos o cabeçalho e o rodapé do weKnow (ajuste os px se sobrar ou faltar espaço) |
 | `altura_iframe_filtros` | `calc(100vh - 160px)` | altura do iframe para painéis **com** a barra horizontal de filtros (desconta também essa barra). Usada no `sql/02_registros.sql` |
 | `dir_formularios`, `dir_dados`, `dir_backup` | pastas locais | podem ser caminhos absolutos |
@@ -95,9 +111,21 @@ Atualiza só o código. O `config.json` (com a `url_publica` do cliente) e as pa
    - O `Stop-Service` para o serviço antes da cópia (com ele rodando, o `wkforms-servico.exe` não pode ser sobrescrito). Se o serviço ainda não existir, não faz nada.
    - O `robocopy` só sobrescreve e acrescenta arquivos; nada que exista só no cliente é apagado.
    - O `instalar_servico.bat` recria e inicia o serviço. Em instalações antigas, remove também a tarefa agendada. No fim, ele pede uma tecla para fechar.
-2. Confira a versão em `http://<servidor>:5600/api/status` e dê **Ctrl+F5** na tela do weKnow para carregar o JS novo.
+2. Confira a versão em `http://<servidor>/wkforms/api/status` (antes da 2.6.0: `http://<servidor>:5600/api/status`) e dê **Ctrl+F5** na tela do weKnow para carregar o JS novo.
 
 Chaves novas do `config.json` não precisam ser copiadas: o `server.py` tem valores padrão para elas. Só rode o `install.bat` de novo se a versão nova pedir outro pacote Python.
+
+### Migração para a 2.6.0 (login do weKnow)
+
+A atualização não altera o `config.json`, então instalações anteriores continuam com o serviço aberto em `http://<servidor>:5600`. Com a 2.6.0, a API já passa a exigir login (`exigir_login` vale `true` mesmo sem estar no arquivo). Isso funciona nesse endereço antigo enquanto o wkforms estiver na mesma máquina do weKnow, porque o navegador envia o cookie do weKnow também para a porta 5600. Para fechar o acesso direto pela porta:
+
+1. Rode o `install.bat` como administrador: ele copia o `httpd_wkforms.conf` para a pasta `conf` do Apache e avisa se falta o `Include conf/httpd_wkforms.conf` no `httpd.conf`. Acrescente a linha, se for o caso, e reinicie o Apache (passo 4 da Instalação).
+2. No `config.json`, troque `"host"` para `"127.0.0.1"` e `"url_publica"` para `"http://<servidor>/wkforms"`.
+3. Reinicie o serviço: `Restart-Service wkforms-v2`.
+4. Remova a regra do firewall que liberava a porta 5600, se houver.
+5. Abra os painéis do weKnow e confira as telas (os SQLs leem o `url_publica`, então não precisam ser alterados).
+
+O login depende de o wkforms ser aberto **pelo endereço do weKnow** (o cookie da sessão só é enviado para ele). Se o wkforms rodar em **outra máquina**: aponte o `ProxyPass` da cópia em `Apache\conf\httpd_wkforms.conf` para ela, use `"host": "0.0.0.0"` com o firewall liberando a porta 5600 só para o IP do weKnow, e ajuste o `weknow_url` para o weKnow (ex.: `"http://192.168.0.100/weknow"`).
 
 ## Telas
 
@@ -160,7 +188,7 @@ Usados pelos painéis 2 e 3 do `wkdata\5.2.240.wkdata`:
 {
   "id": "cad_metas",
   "descricao": "Metas por setor",
-  "versao": "2.5.0",
+  "versao": "2.6.0",
   "definicoes": { "porPagina": 0, "chavesUnicas": [["DT_INICIAL", "CD_SETOR", "TP_META"]] },
   "campos": [
     {
@@ -182,6 +210,7 @@ Usados pelos painéis 2 e 3 do `wkdata\5.2.240.wkdata`:
 
 ## Histórico de versões
 
+- **2.6.0**: **login do weKnow**: a API só responde a quem está logado (cookie `access-token` validado no weKnow); o serviço passa a escutar só em `127.0.0.1` e é publicado pelo Apache do weKnow em `/wkforms/` (`apache/httpd_wkforms.conf`, copiado para o `Apache\conf` pelo `install.bat`, que também avisa se falta o `Include` no `httpd.conf`); gravações conferem a origem; sem CORS `*`. Instalações existentes: ver *Migração para a 2.6.0* em Atualização.
 - **2.5.0**: o wkforms passa a rodar como **serviço do Windows** pelo WinSW (incluído como `wkforms-servico.exe`), com reinício automático se o processo cair: `instalar_servico.bat` / `remover_servico.bat`, também usado no fim da atualização. A tarefa agendada (`ativar_inicializacao.bat` / `desativar_inicializacao.bat`) foi removida; em instalações antigas, o `instalar_servico.bat` remove a tarefa, e os dois `.bat` antigos podem ser apagados da pasta.
 - **2.4.3**: inicialização automática mais robusta: a tarefa sobe 1 minuto após o boot, sem o limite de 3 dias do `schtasks` e sem a restrição de bateria; o serviço tenta abrir a porta por até 2 minutos e grava a saída em `wkforms.log`. Rode o `ativar_inicializacao.bat` de novo para recriar a tarefa.
 - **2.4.2**: removido o `atualizar.bat` (bloqueado pelo antivírus em clientes); a atualização volta a ser pelos passos manuais.
@@ -198,5 +227,20 @@ Usados pelos painéis 2 e 3 do `wkdata\5.2.240.wkdata`:
   - Campos *Lista* da tela de registros com pesquisa.
 - **2.0.0**: primeira versão do wkforms-v2.
 
+## Login
+
+Com `"exigir_login": true` (padrão), a API do wkforms só responde a quem está **logado no weKnow**:
+
+- o weKnow guarda a sessão no cookie `access-token` (um JWT). Como o wkforms é aberto pelo mesmo endereço do weKnow (`/wkforms/`), o navegador envia esse cookie junto;
+- o `server.py` valida o token **no próprio weKnow** (`weknow_url` + `/datasnap/rest/TUserViewApi/ListFavorite`, que responde 200 só com sessão válida). O resultado fica em cache por até 5 minutos, nunca além da expiração do token;
+- sem sessão válida, a API responde **401** e a tela mostra *"Sessão do weKnow expirada"*;
+- se o weKnow não responder, a API responde **502** com o endereço usado (confira o `weknow_url`);
+- gravações (POST/DELETE) só são aceitas a partir das páginas do próprio wkforms: o cabeçalho `Origin` do navegador precisa ser o endereço do wkforms (ou estar em `origens_permitidas`). Isso impede que outro site grave dados usando a sessão do usuário;
+- o log do serviço mostra o `userId` do weKnow em cada requisição;
+- as páginas HTML/JS/CSS continuam públicas (são o mesmo código do GitHub); os formulários, os dados e o SQL ficam só na API.
+
+Limitação do weKnow: o logout **não** invalida o token no servidor; ele vale até expirar (cerca de 24 h). O mesmo vale para o wkforms.
+
 ## Segurança
-O serviço não tem autenticação. Quem acessa a porta consegue ler e gravar os formulários e executar consultas DuckDB **somente leitura** (o serviço bloqueia `COPY`, `ATTACH`, `INSTALL`, `CREATE`... e aceita só `SELECT/WITH/FROM`). Mesmo assim, uma consulta pode ler qualquer arquivo que o usuário do serviço consiga abrir. Por isso, deixe a porta acessível apenas pela rede interna ou desative com `"permitir_sql": false`.
+- Mantenha `"host": "127.0.0.1"` e `"exigir_login": true`: o serviço fica acessível só pelo Apache do weKnow e só para usuários logados.
+- Qualquer usuário logado no weKnow pode abrir o cadastro de formulários, gravar registros e executar consultas DuckDB **somente leitura** (o serviço bloqueia `COPY`, `ATTACH`, `INSTALL`, `CREATE`... e aceita só `SELECT/WITH/FROM`). Uma consulta pode ler qualquer arquivo que o usuário do serviço consiga abrir; se isso for um problema, desative com `"permitir_sql": false`.

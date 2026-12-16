@@ -9,6 +9,7 @@ wkforms-v2 - servico de apoio aos formularios do weKnow.
 Usa apenas a biblioteca padrao do Python (+ duckdb, opcional, para as fontes SQL).
 """
 
+import base64
 import csv
 import io
 import json
@@ -21,12 +22,14 @@ import sys
 import threading
 import time
 import traceback
+import urllib.error
+import urllib.request
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
 # Versao do projeto (exibida no cabecalho das telas e gravada no JSON de cada formulario salvo)
-VERSAO = "2.5.0"
+VERSAO = "2.6.0"
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 # Pacotes instalados pelo install.bat ficam em <projeto>\lib (independe do usuario que roda o servico).
@@ -36,9 +39,9 @@ if LIB_DIR not in sys.path:
 WEB_DIR = os.path.join(BASE_DIR, "web")
 
 CONFIG_PADRAO = {
-    "host": "0.0.0.0",
+    "host": "127.0.0.1",
     "porta": 5600,
-    "url_publica": "http://localhost:5600",
+    "url_publica": "http://localhost/wkforms",
     "dir_formularios": "formularios",
     "dir_dados": "dados",
     "dir_backup": "backup",
@@ -47,6 +50,11 @@ CONFIG_PADRAO = {
     "csv_encoding": "utf-8-sig",
     "backups_por_arquivo": 20,
     "permitir_sql": True,
+    # Login: a API so responde a quem esta logado no weKnow (cookie "access-token" validado no weKnow).
+    "exigir_login": True,
+    "weknow_url": "http://127.0.0.1/weknow",
+    # Origens (alem do proprio endereco do wkforms) aceitas em gravacoes (POST/DELETE).
+    "origens_permitidas": [],
 }
 
 ID_VALIDO = re.compile(r"^[A-Za-z0-9_\-]{1,64}$")
@@ -491,20 +499,118 @@ def sql_do_campo(id_form, nome_campo, tipo, params):
 
 
 # ---------------------------------------------------------------------------
+# Login do weKnow
+# ---------------------------------------------------------------------------
+# A sessao do weKnow e o cookie "access-token" (um JWT) gravado no navegador. Como o wkforms fica no
+# mesmo endereco do weKnow (proxy /wkforms/ no Apache), o navegador envia esse cookie junto.
+# O wkforms nao conhece o segredo do JWT: o token e validado perguntando ao proprio weKnow, num
+# endpoint leve da API (200 = sessao valida; 401/403 = invalida). O resultado fica em cache.
+COOKIE_SESSAO = "access-token"
+ENDPOINT_VALIDACAO = "/datasnap/rest/TUserViewApi/ListFavorite"
+CACHE_VALIDO_S = 300      # sessao valida: revalida a cada 5 minutos (e nunca depois do exp do token)
+CACHE_INVALIDO_S = 30
+MSG_LOGIN = "Sessão do weKnow não encontrada ou expirada. Entre no weKnow e abra a tela de novo."
+_sessoes = {}
+_sessoes_lock = threading.Lock()
+# sem proxy do sistema: o weKnow normalmente e acessado localmente (127.0.0.1)
+_abrir_url = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
+
+
+def payload_jwt(token):
+    """Le o payload do JWT SEM validar a assinatura (usado so para exp/usuario no log)."""
+    try:
+        parte = token.split(".")[1]
+        parte += "=" * (-len(parte) % 4)
+        dados = json.loads(base64.urlsafe_b64decode(parte))
+        return dados if isinstance(dados, dict) else {}
+    except Exception:
+        return {}
+
+
+def validar_sessao(token):
+    """Retorna o payload do token se a sessao do weKnow e valida; senao levanta ErroApi(401)."""
+    if not token:
+        raise ErroApi(401, MSG_LOGIN)
+    agora = time.time()
+    with _sessoes_lock:
+        item = _sessoes.get(token)
+    if item and item[1] > agora:
+        if item[0]:
+            return item[2]
+        raise ErroApi(401, MSG_LOGIN)
+
+    info = payload_jwt(token)
+    exp = info.get("exp")
+    if isinstance(exp, (int, float)) and exp <= agora:
+        valido = False
+    else:
+        url = str(CFG["weknow_url"]).rstrip("/") + ENDPOINT_VALIDACAO
+        req = urllib.request.Request(url, data=b"", method="POST",
+                                     headers={"Cookie": f"{COOKIE_SESSAO}={token}"})
+        try:
+            with _abrir_url(req, timeout=10) as resp:
+                valido = 200 <= resp.status < 300
+        except urllib.error.HTTPError as e:
+            if e.code not in (401, 403):
+                raise ErroApi(502, f"Não foi possível validar a sessão no weKnow ({url}): HTTP {e.code}.")
+            valido = False
+        except (urllib.error.URLError, OSError) as e:
+            motivo = getattr(e, "reason", e)
+            raise ErroApi(502, f"Não foi possível validar a sessão no weKnow ({url}): {motivo}. "
+                               "Confira o weknow_url no config.json.")
+
+    expira = agora + (CACHE_VALIDO_S if valido else CACHE_INVALIDO_S)
+    if valido and isinstance(exp, (int, float)):
+        expira = min(expira, exp)
+    with _sessoes_lock:
+        if len(_sessoes) >= 1000:
+            for chave in [k for k, v in _sessoes.items() if v[1] <= agora]:
+                del _sessoes[chave]
+            if len(_sessoes) >= 1000:
+                _sessoes.clear()
+        _sessoes[token] = (valido, expira, info)
+    if not valido:
+        raise ErroApi(401, MSG_LOGIN)
+    return info
+
+
+# ---------------------------------------------------------------------------
 # HTTP
 # ---------------------------------------------------------------------------
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "wkforms-v2"
 
-    def log_message(self, fmt, *args):
-        sys.stdout.write(f"[{datetime.now():%d/%m %H:%M:%S}] {self.address_string()} {fmt % args}\n")
+    usuario = None
 
-    # -- respostas --------------------------------------------------------
-    def _cors(self):
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+    def log_message(self, fmt, *args):
+        cab = getattr(self, "headers", None)
+        quem = (cab.get("X-Forwarded-For") or "").split(",")[0].strip() if cab else ""
+        quem = quem or self.address_string()
+        if self.usuario:
+            quem += f" usuario={self.usuario.get('userId', '?')}"
+        sys.stdout.write(f"[{datetime.now():%d/%m %H:%M:%S}] {quem} {fmt % args}\n")
+
+    # -- seguranca --------------------------------------------------------
+    def _token_sessao(self):
+        for parte in (self.headers.get("Cookie") or "").split(";"):
+            nome, _, valor = parte.strip().partition("=")
+            if nome == COOKIE_SESSAO:
+                return valor.strip().strip('"')
+        return ""
+
+    def _verificar_origem(self):
+        """Gravacoes so a partir das paginas do proprio wkforms (protege contra CSRF).
+        Pelo proxy do Apache, o endereco do navegador vem em X-Forwarded-Host."""
+        origem = self.headers.get("Origin")
+        if origem is None:
+            return  # chamada fora do navegador (o login continua valendo)
+        hosts = {h.strip().lower() for h in (self.headers.get("X-Forwarded-Host") or "").split(",") if h.strip()}
+        hosts.add((self.headers.get("Host") or "").strip().lower())
+        for url in [CFG.get("url_publica")] + list(CFG.get("origens_permitidas") or []):
+            hosts.add(urlparse(str(url or "")).netloc.lower())
+        if urlparse(origem).netloc.lower() not in hosts - {""}:
+            raise ErroApi(403, f"Origem não permitida: {origem}")
 
     def _json(self, status, dados):
         corpo = json.dumps(dados, ensure_ascii=False).encode("utf-8")
@@ -512,7 +618,6 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(corpo)))
         self.send_header("Cache-Control", "no-store")
-        self._cors()
         self.end_headers()
         self.wfile.write(corpo)
 
@@ -545,8 +650,9 @@ class Handler(BaseHTTPRequestHandler):
 
     # -- roteamento -------------------------------------------------------
     def do_OPTIONS(self):
+        # sem CORS: as paginas e a API estao na mesma origem
         self.send_response(204)
-        self._cors()
+        self.send_header("Allow", "GET, POST, DELETE, OPTIONS")
         self.end_headers()
 
     def do_GET(self):
@@ -568,6 +674,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self._estatico(url.path)
 
             rota = partes[1:]
+            if metodo != "GET":
+                self._verificar_origem()
+            if CFG.get("exigir_login", True):
+                try:
+                    self.usuario = validar_sessao(self._token_sessao())
+                except ErroApi:
+                    if rota == ["status"]:
+                        # sem login, o status so confirma que o servico esta no ar
+                        return self._json(200, {"ok": True, "versao": VERSAO, "login": False})
+                    raise
             if rota == ["status"]:
                 return self._json(200, {
                     "ok": True, "versao": VERSAO, "hora": datetime.now().isoformat(timespec="seconds"),
@@ -699,12 +815,85 @@ def configurar_url_publica():
     if not ip:
         print(f"Nao foi possivel descobrir o IP desta maquina. url_publica mantida: {url}")
         return 0
-    porta = u.port or cfg.get("porta", CONFIG_PADRAO["porta"])
-    nova = f"{u.scheme or 'http'}://{ip}:{porta}{u.path.rstrip('/')}"
+    porta = f":{u.port}" if u.port else ""
+    nova = f"{u.scheme or 'http'}://{ip}{porta}{u.path.rstrip('/')}"
     cfg["url_publica"] = nova
     gravar_atomico(caminho, json.dumps(cfg, ensure_ascii=False, indent=4) + "\n", "utf-8")
     print(f"url_publica atualizada: {url}  ->  {nova}")
     print("Se os usuarios acessam o servidor por outro IP ou nome, ajuste o url_publica no config.json.")
+    return 0
+
+
+RE_INCLUDE_WKFORMS = re.compile(r'^\s*Include(?:Optional)?\s+"?([^"\r\n]*httpd_wkforms\.conf)"?\s*$', re.I | re.M)
+
+
+def localizar_conf_apache(informado=None):
+    """Pasta conf do Apache do weKnow: a informada, ou <pasta acima do projeto>\\Apache\\conf,
+    ou <pasta acima>\\<qualquer subpasta>\\Apache\\conf (ex.: weKnow\\Oficial\\Apache\\conf)."""
+    if informado:
+        return [informado]
+    acima = os.path.dirname(BASE_DIR)
+    candidatos = [os.path.join(acima, "Apache", "conf")]
+    try:
+        for nome in sorted(os.listdir(acima)):
+            candidatos.append(os.path.join(acima, nome, "Apache", "conf"))
+    except OSError:
+        pass
+    return [c for c in candidatos if os.path.isfile(os.path.join(c, "httpd.conf"))]
+
+
+def configurar_apache(informado=None):
+    """Usado pelo install.bat: copia o apache\\httpd_wkforms.conf para a pasta conf do Apache do
+    weKnow (com a porta do config.json) e confere se o httpd.conf ja tem o Include.
+    Nao altera o httpd.conf nem reinicia o Apache; so orienta."""
+    origem = os.path.join(BASE_DIR, "apache", "httpd_wkforms.conf")
+    linha = "Include conf/httpd_wkforms.conf"
+    achados = localizar_conf_apache(informado)
+    if not achados or not os.path.isfile(os.path.join(achados[0], "httpd.conf")):
+        print("OBSERVACAO: pasta do Apache do weKnow nao encontrada"
+              + (f" em {informado}" if informado else f" (procurado em {os.path.dirname(BASE_DIR)}\\Apache\\conf e {os.path.dirname(BASE_DIR)}\\*\\Apache\\conf)") + ".")
+        print(f"  Copie {origem} para a pasta conf do Apache do weKnow,")
+        print(f"  acrescente no final do httpd.conf a linha:  {linha}")
+        print("  e reinicie o Apache. Ou rode de novo informando a pasta:  install.bat \"<pasta>\\Apache\\conf\"")
+        return 0
+    if len(achados) > 1:
+        print("Mais de um Apache encontrado; usando o primeiro: " + " | ".join(achados))
+    conf = achados[0]
+    destino = os.path.join(conf, "httpd_wkforms.conf")
+    try:
+        with open(os.path.join(BASE_DIR, "config.json"), encoding="utf-8-sig") as f:
+            porta = int(json.load(f).get("porta") or CONFIG_PADRAO["porta"])
+    except (OSError, ValueError):
+        porta = CONFIG_PADRAO["porta"]
+    with open(origem, encoding="utf-8") as f:
+        texto = f.read().replace("127.0.0.1:5600", f"127.0.0.1:{porta}")
+    try:
+        atual = None
+        if os.path.isfile(destino):
+            with open(destino, encoding="utf-8", errors="replace") as f:
+                atual = f.read()
+        if atual is not None and atual.replace("\r\n", "\n") != texto.replace("\r\n", "\n"):
+            shutil.copy2(destino, destino + ".bak")
+            print(f"O {destino} era diferente; copia anterior salva em httpd_wkforms.conf.bak")
+        with open(destino, "w", encoding="utf-8", newline="\r\n") as f:
+            f.write(texto.replace("\r\n", "\n"))
+        print(f"Copiado: {destino}" + (f" (porta {porta})" if porta != 5600 else ""))
+    except OSError as e:
+        print(f"ERRO ao copiar para {destino}: {e}")
+        print("  Rode o install.bat como administrador, ou copie o arquivo manualmente.")
+    with open(os.path.join(conf, "httpd.conf"), encoding="utf-8", errors="replace") as f:
+        includes = RE_INCLUDE_WKFORMS.findall(f.read())
+    if includes:
+        print(f"httpd.conf ja tem o Include: {includes[0].strip()}")
+        if not includes[0].replace("\\", "/").strip().lower().endswith("conf/httpd_wkforms.conf"):
+            print(f"  Ele aponta para outro arquivo. Para usar a copia acima, troque a linha por:  {linha}")
+        print("  Se acabou de incluir ou alterar, reinicie o Apache do weKnow.")
+    else:
+        print()
+        print("OBSERVACAO: o httpd.conf do weKnow ainda NAO tem o Include do wkforms.")
+        print(f"  Arquivo: {os.path.join(conf, 'httpd.conf')}")
+        print(f"  Acrescente no final a linha:  {linha}")
+        print("  e reinicie o Apache do weKnow. Sem isso, http://<servidor>/wkforms/ nao abre.")
     return 0
 
 
@@ -744,4 +933,7 @@ if __name__ == "__main__":
         sys.exit(gerar_xml_servico(sys.argv[sys.argv.index("--xml-servico") + 1]))
     if "--configurar-url" in sys.argv:
         sys.exit(configurar_url_publica())
+    if "--configurar-apache" in sys.argv:
+        i = sys.argv.index("--configurar-apache")
+        sys.exit(configurar_apache(sys.argv[i + 1] if len(sys.argv) > i + 1 and sys.argv[i + 1].strip() else None))
     main()

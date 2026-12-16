@@ -1,7 +1,7 @@
 {
-    "host": "0.0.0.0",
+    "host": "127.0.0.1",
     "porta": 5600,
-    "url_publica": "http://localhost:5600",
+    "url_publica": "http://localhost/wkforms",
     "altura_iframe": "calc(100vh - 110px)",
     "altura_iframe_filtros": "calc(100vh - 160px)",
     "dir_formularios": "formularios",
@@ -11,5 +11,8 @@
     "csv_delimitador": ";",
     "csv_encoding": "utf-8-sig",
     "backups_por_arquivo": 20,
-    "permitir_sql": true
+    "permitir_sql": true,
+    "exigir_login": true,
+    "weknow_url": "http://127.0.0.1/weknow",
+    "origens_permitidas": []
 }

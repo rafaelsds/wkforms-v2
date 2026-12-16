@@ -2,6 +2,7 @@
 REM Instala as dependencias do wkforms-v2 (duckdb) DENTRO da pasta do projeto: <projeto>\lib
 REM Assim o servico enxerga o duckdb seja qual for o usuario que o executa (SYSTEM, servico do Windows, outro login).
 REM Execute como ADMINISTRADOR quando o projeto estiver em C:\Program Files.
+REM Opcional: install.bat "<pasta do Apache>\conf" se o Apache do weKnow nao estiver em ..\Apache ou ..\*\Apache.
 call "%~dp0dir_python.bat" || exit /b 1
 set "LIB_DIR=%~dp0lib"
 
@@ -39,6 +40,12 @@ echo  Ajustando url_publica do config.json
 echo  (se estiver com localhost, troca pelo IP desta maquina)
 echo ======================================
 "%PYTHON_PATH%" -s "%~dp0server.py" --configurar-url
+echo.
+echo ======================================
+echo  Apache do weKnow: copiando httpd_wkforms.conf para Apache\conf
+echo  e conferindo o Include no httpd.conf
+echo ======================================
+"%PYTHON_PATH%" -s "%~dp0server.py" --configurar-apache "%~1"
 echo.
 echo Instalacao concluida. Para rodar como servico do Windows, execute o instalar_servico.bat como administrador.
 pause
