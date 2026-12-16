@@ -1,12 +1,13 @@
 # dependencias instaladas pelo install.bat
 lib/
 __pycache__/
-# log das versoes antigas (tarefa agendada)
+# logs do servico (pasta log) e de versoes antigas (raiz do projeto)
+log/
 wkforms.log*
-# servico do Windows (WinSW): configuracao gerada na instalacao e logs
-wkforms-servico.xml
 wkforms-servico*.log
 wkforms-servico*.log.*
+# servico do Windows (WinSW): configuracao gerada na instalacao
+wkforms-servico.xml
 *.tmp
 
 # dados do servidor (criados automaticamente pelo servico; nao versionar)
@@ -14,7 +15,7 @@ backup/
 formularios/*
 dados/*
 
-# ...exceto os formularios de exemplo usados pelos paineis do wkdata/5.2.240.wkdata
+# ...exceto os formularios de exemplo usados pelos paineis do wkdata/5.2.255.wkdata
 !formularios/20261127163043.json
 !dados/20261127163043.csv
 !formularios/20261127163023.json

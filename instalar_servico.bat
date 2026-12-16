@@ -3,7 +3,7 @@ REM Instala o wkforms-v2 como SERVICO do Windows (executar como administrador).
 REM Usa o WinSW (wkforms-servico.exe, https://github.com/winsw/winsw, licenca MIT).
 REM   - sobe junto com o Windows, sem precisar de login (inicio automatico atrasado)
 REM   - reinicia sozinho se o processo cair
-REM   - log em wkforms-servico.out.log / .err.log, na pasta do projeto
+REM   - log em log\wkforms-servico.out.log / .err.log (pasta log do projeto)
 REM Remove a tarefa agendada das versoes antigas (ativar_inicializacao.bat), se existir.
 REM Pode ser rodado de novo a qualquer momento (ex.: apos atualizar): recria o servico.
 setlocal
@@ -59,7 +59,7 @@ if errorlevel 1 (
 )
 "%WINSW%" start
 if errorlevel 1 (
-    echo ERRO ao iniciar o servico. Veja wkforms-servico.err.log e wkforms-servico.wrapper.log.
+    echo ERRO ao iniciar o servico. Veja log\wkforms-servico.err.log e log\wkforms-servico.wrapper.log.
     echo Se o start.bat estiver aberto, feche-o: ele ocupa a mesma porta.
     pause
     exit /b 1

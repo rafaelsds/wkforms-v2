@@ -29,11 +29,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
 # Versao do projeto (exibida no cabecalho das telas e gravada no JSON de cada formulario salvo)
-VERSAO = "2.6.5"
+VERSAO = "2.6.6"
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 # Pacotes instalados pelo install.bat ficam em <projeto>\lib (independe do usuario que roda o servico).
 LIB_DIR = os.path.join(BASE_DIR, "lib")
+LOG_DIR = os.path.join(BASE_DIR, "log")
 if LIB_DIR not in sys.path:
     sys.path.insert(0, LIB_DIR)
 WEB_DIR = os.path.join(BASE_DIR, "web")
@@ -920,6 +921,14 @@ def gerar_xml_servico(destino):
     server.py como servico do Windows: inicio automatico (atrasado), sem precisar de login,
     reinicio automatico se o processo cair e log com rotacao por tamanho."""
     from xml.sax.saxutils import escape
+    os.makedirs(LOG_DIR, exist_ok=True)
+    # logs de versoes anteriores (gravados na raiz do projeto) vao para a pasta log
+    import glob
+    for antigo in glob.glob(os.path.join(BASE_DIR, "wkforms-servico*.log*")) + glob.glob(os.path.join(BASE_DIR, "wkforms.log*")):
+        try:
+            shutil.move(antigo, os.path.join(LOG_DIR, os.path.basename(antigo)))
+        except OSError as e:
+            print(f"Nao foi possivel mover {antigo} para a pasta log: {e}")
     xml = f"""<service>
   <id>wkforms-v2</id>
   <name>weKnow - wkforms-v2</name>
@@ -934,7 +943,7 @@ def gerar_xml_servico(destino):
   <onfailure action="restart" delay="60 sec"/>
   <resetfailure>1 hour</resetfailure>
   <stoptimeout>15 sec</stoptimeout>
-  <logpath>{escape(BASE_DIR)}</logpath>
+  <logpath>{escape(LOG_DIR)}</logpath>
   <log mode="roll-by-size">
     <sizeThreshold>5120</sizeThreshold>
     <keepFiles>2</keepFiles>

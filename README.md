@@ -2,7 +2,7 @@
 
 Cadastro de formulários e registro de informações para o **weKnow**. As telas rodam num `iframe` dentro do painel do weKnow, e um serviço Python grava os arquivos no servidor.
 
-**Versão atual: 2.6.5** (definida em `VERSAO` no `server.py`; aparece discreta abaixo do título das telas e em `/api/status`).
+**Versão atual: 2.6.6** (definida em `VERSAO` no `server.py`; aparece discreta abaixo do título das telas e em `/api/status`).
 
 ```
 weKnow (painel DuckDB)                     Servidor
@@ -44,12 +44,12 @@ O serviço escuta só em `127.0.0.1` e é publicado pelo **Apache do weKnow** em
 
    **c) Manualmente:** copie a pasta `wkforms-v2` de outra máquina (ou do ZIP baixado pelo navegador em *Code → Download ZIP*) para `C:\Program Files\weKnow\`. Se baixou pelo navegador, libere os arquivos com `Get-ChildItem "C:\Program Files\weKnow\wkforms-v2" -Recurse | Unblock-File`.
 2. Rode o `install.bat` **como administrador**. Ele localiza o Python, instala o `duckdb` dentro do projeto (pasta `lib\`, que o serviço carrega independente do usuário que o executa; se o serviço estiver rodando, ele é parado durante a instalação e iniciado de novo no final; se o pip falhar mas o `duckdb` que já estava na `lib\` carregar, só avisa e segue). Se o `config.json` não existir, ele é criado com os valores padrão. Por fim, prepara o Apache do weKnow (ver passo 4) e, se o `httpd.conf` já tiver o `Include` do wkforms, grava `"host": "127.0.0.1"` no `config.json`. Não há endereço para configurar: os painéis abrem o wkforms pelo caminho relativo `/wkforms/`, no mesmo endereço que o usuário usa para o weKnow (IP, nome ou `https://`).
-   - Para conferir: abra `http://<servidor>/wkforms/api/status` no navegador; ele mostra só a versão (`{"ok": true, "versao": ...}`), pois o wkforms não abre direto no navegador (ver [Login](#login)). Os detalhes (`duckdb` com versão e pasta carregada ou o erro real, `python` e `usuario` do serviço) aparecem no início do log `wkforms-servico.out.log` e no console do `start.bat`.
+   - Para conferir: abra `http://<servidor>/wkforms/api/status` no navegador; ele mostra só a versão (`{"ok": true, "versao": ...}`), pois o wkforms não abre direto no navegador (ver [Login](#login)). Os detalhes (`duckdb` com versão e pasta carregada ou o erro real, `python` e `usuario` do serviço) aparecem no início do log `log\wkforms-servico.out.log` e no console do `start.bat`.
 3. Rode o `instalar_servico.bat` **como administrador**. Ele instala e inicia o serviço do Windows **weKnow - wkforms-v2** (`services.msc`; nome interno `wkforms-v2`, usado em `sc` e `Stop-Service`). Para remover, rode `remover_servico.bat` como administrador. O `start.bat` serve só para testar numa janela, com o serviço parado (os dois usam a mesma porta).
    - Usa o [WinSW](https://github.com/winsw/winsw) (`wkforms-servico.exe`, licença MIT, já incluído no projeto) para rodar o `server.py` como serviço.
    - Sobe com o Windows sem precisar de login (início automático atrasado) e **reinicia sozinho se o processo cair** (10 s, 30 s e 60 s). Se a rede ainda não estiver pronta no boot, o serviço tenta abrir a porta de novo por até 2 minutos.
    - A configuração é gerada em `wkforms-servico.xml`, com o Python e a pasta desta máquina. O `instalar_servico.bat` pode ser rodado de novo a qualquer momento: ele recria o serviço (faça isso se trocar o Python ou mover a pasta).
-   - Log em `wkforms-servico.out.log` (início e acessos), `wkforms-servico.err.log` (erros) e `wkforms-servico.wrapper.log` (o próprio WinSW), na pasta do projeto, com rotação a cada 5 MB.
+   - Log em `wkforms-servico.out.log` (início e acessos), `wkforms-servico.err.log` (erros) e `wkforms-servico.wrapper.log` (o próprio WinSW), na pasta `log\` do projeto (logs de versões anteriores, na raiz, são movidos para ela ao rodar o `instalar_servico.bat`), com rotação a cada 5 MB.
    - Para conferir: `sc query wkforms-v2`.
    - Instalações antigas com a tarefa agendada (`ativar_inicializacao.bat`): o `instalar_servico.bat` remove a tarefa automaticamente.
 4. Publique o wkforms pelo Apache do weKnow:
@@ -189,7 +189,7 @@ Usados pelos painéis 2 e 3 do `wkdata\5.2.255.wkdata`:
 {
   "id": "cad_metas",
   "descricao": "Metas por setor",
-  "versao": "2.6.5",
+  "versao": "2.6.6",
   "definicoes": { "porPagina": 0, "chavesUnicas": [["DT_INICIAL", "CD_SETOR", "TP_META"]] },
   "campos": [
     {
@@ -208,30 +208,6 @@ Usados pelos painéis 2 e 3 do `wkdata\5.2.255.wkdata`:
 `versao` é gravada pelo servidor a cada salvamento, com a versão do wkforms que gravou o arquivo.
 
 `dados/<id>.csv`: separado por `;`, UTF-8 com BOM e cabeçalho igual aos `nomeCampo`. Datas ficam como `AAAA-MM-DD` (campos *Mês/ano* gravam sempre o dia 01, ex.: `2026-12-01`), data/hora como `AAAA-MM-DD HH:MM`, decimais com ponto e booleanos como `true`/`false`. Se um campo sair do formulário, a coluna dele continua preservada no CSV.
-
-## Histórico de versões
-
-- **2.6.5**: os painéis abrem o wkforms pelo caminho relativo `/wkforms/` (`sql/01`, `sql/02` e `wkdata`), no mesmo endereço do weKnow; sai o `url_publica` (o `install.bat` não precisa mais descobrir o IP, e IP, nome ou `https://` funcionam sem configuração). Painéis já criados precisam receber o SQL novo.
-- **2.6.4**: `install.bat` cria o `config.json` com os valores padrão quando ele não existe (com o IP desta máquina no `url_publica`), pois os SQLs dos painéis leem esse arquivo.
-- **2.6.3**: `install.bat` ajusta o `config.json` sozinho quando o `httpd.conf` já tem o `Include` do wkforms: `"host": "127.0.0.1"` e `url_publica` `http(s)://<servidor>/wkforms` (tira a porta do serviço). Sem o `Include`, mantém host e porta e avisa para rodar de novo depois.
-- **2.6.2**: **só dentro do weKnow**: com `somente_iframe` (padrão `true`), as telas e a API não abrem direto na barra do navegador, mesmo logado no weKnow; só dentro do iframe do weKnow (o navegador informa isso no cabeçalho `Sec-Fetch-Dest`). Direto, `/api/status` mostra só a versão. Removida a página inicial (`index.html`): ficam só `form.html` e `registro.html`. Os `.bat` passam a ser gravados no repositório com quebra de linha Windows (CRLF, via `.gitattributes`), também no ZIP do GitHub. Com LF o cmd podia se perder nos rótulos do `install.bat` e, por exemplo, iniciar o servidor no meio da instalação.
-- **2.6.1**: `install.bat` para o serviço `wkforms-v2` enquanto instala o `duckdb` (o serviço prende o `lib\_duckdb.pyd` e o pip dava "Acesso negado") e o inicia de novo no final; se o pip falhar mas o `duckdb` já instalado carregar, avisa e segue a instalação (url_publica e Apache).
-- **2.6.0**: **login do weKnow**: a API só responde a quem está logado (cookie `access-token` validado no weKnow); o serviço passa a escutar só em `127.0.0.1` e é publicado pelo Apache do weKnow em `/wkforms/` (`apache/httpd_wkforms.conf`, copiado para o `Apache\conf` pelo `install.bat`, que também avisa se falta o `Include` no `httpd.conf`); gravações conferem a origem; sem CORS `*`. Instalações existentes: ver *Migração para a 2.6.0* em Atualização.
-- **2.5.0**: o wkforms passa a rodar como **serviço do Windows** pelo WinSW (incluído como `wkforms-servico.exe`), com reinício automático se o processo cair: `instalar_servico.bat` / `remover_servico.bat`, também usado no fim da atualização. A tarefa agendada (`ativar_inicializacao.bat` / `desativar_inicializacao.bat`) foi removida; em instalações antigas, o `instalar_servico.bat` remove a tarefa, e os dois `.bat` antigos podem ser apagados da pasta.
-- **2.4.3**: inicialização automática mais robusta: a tarefa sobe 1 minuto após o boot, sem o limite de 3 dias do `schtasks` e sem a restrição de bateria; o serviço tenta abrir a porta por até 2 minutos e grava a saída em `wkforms.log`. Rode o `ativar_inicializacao.bat` de novo para recriar a tarefa.
-- **2.4.2**: removido o `atualizar.bat` (bloqueado pelo antivírus em clientes); a atualização volta a ser pelos passos manuais.
-- **2.4.1**: `atualizar.bat` sem PowerShell (download com `curl`/`tar` do Windows e sem autoelevação), para não ser bloqueado pelo antivírus.
-- **2.4.0**: `atualizar.bat` para atualizar com dois cliques (para o serviço, atualiza por Git ou ZIP e pergunta se reativa a inicialização).
-- **2.3.0**: tipo input **Mês/ano**: o usuário escolhe o mês (ex.: dezembro de 2026) e o CSV grava a data do dia 1 (`2026-12-01`).
-- **2.2.1**: `$CAMPO` de um campo ainda vazio vai como `NULL` no SQL (antes ia `''` e dava *Conversion Error* em colunas numéricas ao clicar em Novo).
-- **2.2.0**: campos *Número* exibidos no formato brasileiro (`1.234,56`), com opção **Separador de milhar** nas Definições. Só visual: o CSV continua com `1234.56`.
-- **2.1.2**: valor único e chaves únicas também validados no servidor ao gravar (antes só no navegador; uma tela aberta com JavaScript antigo conseguia gravar duplicados).
-- **2.1.1**: `$CAMPO` no SQL não diferencia maiúsculas/minúsculas (`$cd_banco` = `CD_BANCO`), inclusive para parâmetros da URL.
-- **2.1.0**
-  - Fontes SQL com **Id do metadado**: leem as bases `.duckdb` geradas pelo weKnow (tabela `metadado` e `{metadado:ID}`).
-  - **Chaves únicas** compostas no formulário (ex.: `DT_REFERENCIA` + `CD_BANCO` + `NR_CONTA`).
-  - Campos *Lista* da tela de registros com pesquisa.
-- **2.0.0**: primeira versão do wkforms-v2.
 
 ## Login
 
