@@ -13,6 +13,7 @@
     "backups_por_arquivo": 20,
     "permitir_sql": true,
     "exigir_login": true,
+    "somente_iframe": true,
     "weknow_url": "http://127.0.0.1/weknow",
     "origens_permitidas": []
 }

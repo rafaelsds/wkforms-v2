@@ -29,7 +29,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
 # Versao do projeto (exibida no cabecalho das telas e gravada no JSON de cada formulario salvo)
-VERSAO = "2.6.1"
+VERSAO = "2.6.2"
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 # Pacotes instalados pelo install.bat ficam em <projeto>\lib (independe do usuario que roda o servico).
@@ -52,6 +52,7 @@ CONFIG_PADRAO = {
     "permitir_sql": True,
     # Login: a API so responde a quem esta logado no weKnow (cookie "access-token" validado no weKnow).
     "exigir_login": True,
+    "somente_iframe": True,
     "weknow_url": "http://127.0.0.1/weknow",
     # Origens (alem do proprio endereco do wkforms) aceitas em gravacoes (POST/DELETE).
     "origens_permitidas": [],
@@ -631,8 +632,28 @@ class Handler(BaseHTTPRequestHandler):
         except json.JSONDecodeError:
             raise ErroApi(400, "JSON inválido.")
 
+    def _navegacao_direta(self):
+        """True quando o navegador abre o endereco direto na barra (aba/janela), e nao dentro
+        do iframe do weKnow nem por fetch das telas. Navegadores atuais enviam Sec-Fetch-Dest:
+        "document" (aba), "iframe" (dentro do weKnow), "empty" (fetch), "script", "style"..."""
+        return (CFG.get("somente_iframe", True)
+                and (self.headers.get("Sec-Fetch-Dest") or "").lower() == "document")
+
+    def _bloqueado(self):
+        corpo = ("<!DOCTYPE html><html lang='pt-br'><head><meta charset='utf-8'><title>wkforms-v2</title></head>"
+                 "<body style='font-family:Segoe UI,Arial,sans-serif;margin:3em;color:#444'>"
+                 "<h3>wkforms-v2</h3><p>Esta tela só abre dentro do weKnow.</p></body></html>").encode("utf-8")
+        self.send_response(403)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(corpo)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(corpo)
+
     def _estatico(self, caminho_url):
-        rel = unquote(caminho_url).lstrip("/") or "index.html"
+        rel = unquote(caminho_url).lstrip("/")
+        if not rel:
+            return self._json(404, {"erro": "Não encontrado."})
         caminho = os.path.normpath(os.path.join(WEB_DIR, rel))
         if not caminho.startswith(WEB_DIR) or not os.path.isfile(caminho):
             return self._json(404, {"erro": "Não encontrado."})
@@ -668,6 +689,11 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         partes = [unquote(p) for p in url.path.strip("/").split("/") if p]
         try:
+            if self._navegacao_direta():
+                # aberto direto na barra do navegador: so o status minimo, para conferir a versao
+                if partes == ["api", "status"] and metodo == "GET":
+                    return self._json(200, {"ok": True, "versao": VERSAO})
+                return self._bloqueado()
             if not partes or partes[0] != "api":
                 if metodo != "GET":
                     raise ErroApi(405, "Método não permitido.")

@@ -1,0 +1,3 @@
+# Arquivos .bat precisam de CRLF: com LF o cmd do Windows se perde nos goto/call :rotulo.
+# -text grava os bytes como estao (CRLF) no repositorio, e o ZIP do GitHub sai igual.
+*.bat -text
