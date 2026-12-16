@@ -2,7 +2,7 @@
 
 Cadastro de formulários e registro de informações para o **weKnow**. As telas rodam num `iframe` dentro do painel do weKnow, e um serviço Python grava os arquivos no servidor.
 
-**Versão atual: 2.6.2** (definida em `VERSAO` no `server.py`; aparece discreta abaixo do título das telas e em `/api/status`).
+**Versão atual: 2.6.3** (definida em `VERSAO` no `server.py`; aparece discreta abaixo do título das telas e em `/api/status`).
 
 ```
 weKnow (painel DuckDB)                     Servidor
@@ -43,7 +43,7 @@ O serviço escuta só em `127.0.0.1` e é publicado pelo **Apache do weKnow** em
    ```
 
    **c) Manualmente:** copie a pasta `wkforms-v2` de outra máquina (ou do ZIP baixado pelo navegador em *Code → Download ZIP*) para `C:\Program Files\weKnow\`. Se baixou pelo navegador, libere os arquivos com `Get-ChildItem "C:\Program Files\weKnow\wkforms-v2" -Recurse | Unblock-File`.
-2. Rode o `install.bat` **como administrador**. Ele localiza o Python, instala o `duckdb` dentro do projeto (pasta `lib\`, que o serviço carrega independente do usuário que o executa; se o serviço estiver rodando, ele é parado durante a instalação e iniciado de novo no final; se o pip falhar mas o `duckdb` que já estava na `lib\` carregar, só avisa e segue) e, se o `url_publica` do `config.json` estiver com `localhost`, troca pelo IP desta máquina (ex.: `http://192.168.0.100/wkforms`). Por fim, prepara o Apache do weKnow (ver passo 4). Se os usuários acessam o weKnow por nome, outro IP ou `https://`, ajuste o `url_publica` à mão: deve ser o endereço do weKnow seguido de `/wkforms`.
+2. Rode o `install.bat` **como administrador**. Ele localiza o Python, instala o `duckdb` dentro do projeto (pasta `lib\`, que o serviço carrega independente do usuário que o executa; se o serviço estiver rodando, ele é parado durante a instalação e iniciado de novo no final; se o pip falhar mas o `duckdb` que já estava na `lib\` carregar, só avisa e segue) e, se o `url_publica` do `config.json` estiver com `localhost`, troca pelo IP desta máquina (ex.: `http://192.168.0.100/wkforms`). Por fim, prepara o Apache do weKnow (ver passo 4) e, se o `httpd.conf` já tiver o `Include` do wkforms, ajusta o `config.json` para publicar por `/wkforms/`: `"host": "127.0.0.1"` e `url_publica` `http://<servidor>/wkforms` (tirando a porta `:5600`, se estava nela). Sem o `Include`, host e porta ficam como estão, para os painéis não apontarem para um endereço que ainda não abre. Se os usuários acessam o weKnow por nome, outro IP ou `https://`, ajuste o `url_publica` à mão: deve ser o endereço do weKnow seguido de `/wkforms`.
    - Para conferir: abra `http://<servidor>/wkforms/api/status` no navegador; ele mostra só a versão (`{"ok": true, "versao": ...}`), pois o wkforms não abre direto no navegador (ver [Login](#login)). Os detalhes (`duckdb` com versão e pasta carregada ou o erro real, `python` e `usuario` do serviço) aparecem no início do log `wkforms-servico.out.log` e no console do `start.bat`.
 3. Rode o `instalar_servico.bat` **como administrador**. Ele instala e inicia o serviço do Windows **weKnow - wkforms-v2** (`services.msc`; nome interno `wkforms-v2`, usado em `sc` e `Stop-Service`). Para remover, rode `remover_servico.bat` como administrador. O `start.bat` serve só para testar numa janela, com o serviço parado (os dois usam a mesma porta).
    - Usa o [WinSW](https://github.com/winsw/winsw) (`wkforms-servico.exe`, licença MIT, já incluído no projeto) para rodar o `server.py` como serviço.
@@ -58,6 +58,7 @@ O serviço escuta só em `127.0.0.1` e é publicado pelo **Apache do weKnow** em
      ```apache
      Include conf/httpd_wkforms.conf
      ```
+   - depois de acrescentar o `Include`, rode o `install.bat` de novo: ele encontra o `Include` e ajusta o `config.json` (`host` e `url_publica`);
    - reinicie o Apache do weKnow. O `httpd_wkforms.conf` carrega o `mod_proxy` e repassa `/wkforms/` para `http://127.0.0.1:5600/`;
    - sem o `install.bat` (ou se a cópia falhar por falta de permissão), copie o `apache\httpd_wkforms.conf` à mão para a pasta `conf` do Apache e acrescente a mesma linha;
    - **não** libere a porta 5600 no firewall: ela só é usada pelo Apache, na própria máquina;
@@ -121,8 +122,8 @@ Chaves novas do `config.json` não precisam ser copiadas: o `server.py` tem valo
 A atualização não altera o `config.json`, então instalações anteriores continuam com o serviço aberto em `http://<servidor>:5600`. Com a 2.6.0, a API já passa a exigir login (`exigir_login` vale `true` mesmo sem estar no arquivo). Isso funciona nesse endereço antigo enquanto o wkforms estiver na mesma máquina do weKnow, porque o navegador envia o cookie do weKnow também para a porta 5600. Para fechar o acesso direto pela porta:
 
 1. Rode o `install.bat` como administrador: ele copia o `httpd_wkforms.conf` para a pasta `conf` do Apache e avisa se falta o `Include conf/httpd_wkforms.conf` no `httpd.conf`. Acrescente a linha, se for o caso, e reinicie o Apache (passo 4 da Instalação).
-2. No `config.json`, troque `"host"` para `"127.0.0.1"` e `"url_publica"` para `"http://<servidor>/wkforms"`.
-3. Reinicie o serviço: `Restart-Service wkforms-v2`.
+2. Rode o `install.bat` de novo: com o `Include` presente, ele troca no `config.json` o `"host"` para `"127.0.0.1"` e o `"url_publica"` para `"http://<servidor>/wkforms"` (confira o resultado na tela; se os usuários acessam o weKnow por nome ou `https://`, ajuste o `url_publica` à mão).
+3. Reinicie o serviço, se o `install.bat` não o reiniciou: `Restart-Service wkforms-v2`.
 4. Remova a regra do firewall que liberava a porta 5600, se houver.
 5. Abra os painéis do weKnow e confira as telas (os SQLs leem o `url_publica`, então não precisam ser alterados).
 
@@ -189,7 +190,7 @@ Usados pelos painéis 2 e 3 do `wkdata\5.2.240.wkdata`:
 {
   "id": "cad_metas",
   "descricao": "Metas por setor",
-  "versao": "2.6.2",
+  "versao": "2.6.3",
   "definicoes": { "porPagina": 0, "chavesUnicas": [["DT_INICIAL", "CD_SETOR", "TP_META"]] },
   "campos": [
     {
@@ -211,6 +212,7 @@ Usados pelos painéis 2 e 3 do `wkdata\5.2.240.wkdata`:
 
 ## Histórico de versões
 
+- **2.6.3**: `install.bat` ajusta o `config.json` sozinho quando o `httpd.conf` já tem o `Include` do wkforms: `"host": "127.0.0.1"` e `url_publica` `http(s)://<servidor>/wkforms` (tira a porta do serviço). Sem o `Include`, mantém host e porta e avisa para rodar de novo depois.
 - **2.6.2**: **só dentro do weKnow**: com `somente_iframe` (padrão `true`), as telas e a API não abrem direto na barra do navegador, mesmo logado no weKnow; só dentro do iframe do weKnow (o navegador informa isso no cabeçalho `Sec-Fetch-Dest`). Direto, `/api/status` mostra só a versão. Removida a página inicial (`index.html`): ficam só `form.html` e `registro.html`. Os `.bat` passam a ser gravados no repositório com quebra de linha Windows (CRLF, via `.gitattributes`), também no ZIP do GitHub. Com LF o cmd podia se perder nos rótulos do `install.bat` e, por exemplo, iniciar o servidor no meio da instalação.
 - **2.6.1**: `install.bat` para o serviço `wkforms-v2` enquanto instala o `duckdb` (o serviço prende o `lib\_duckdb.pyd` e o pip dava "Acesso negado") e o inicia de novo no final; se o pip falhar mas o `duckdb` já instalado carregar, avisa e segue a instalação (url_publica e Apache).
 - **2.6.0**: **login do weKnow**: a API só responde a quem está logado (cookie `access-token` validado no weKnow); o serviço passa a escutar só em `127.0.0.1` e é publicado pelo Apache do weKnow em `/wkforms/` (`apache/httpd_wkforms.conf`, copiado para o `Apache\conf` pelo `install.bat`, que também avisa se falta o `Include` no `httpd.conf`); gravações conferem a origem; sem CORS `*`. Instalações existentes: ver *Migração para a 2.6.0* em Atualização.

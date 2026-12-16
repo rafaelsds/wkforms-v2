@@ -60,14 +60,9 @@ exit /b 1
 :duckdb_ok
 echo.
 echo ======================================
-echo  Ajustando url_publica do config.json
-echo  (se estiver com localhost, troca pelo IP desta maquina)
-echo ======================================
-"%PYTHON_PATH%" -s "%~dp0server.py" --configurar-url
-echo.
-echo ======================================
-echo  Apache do weKnow: copiando httpd_wkforms.conf para Apache\conf
-echo  e conferindo o Include no httpd.conf
+echo  Apache do weKnow e config.json:
+echo  copia o httpd_wkforms.conf para Apache\conf, confere o Include no httpd.conf
+echo  e, com o Include, ajusta host e url_publica para publicar por /wkforms/
 echo ======================================
 "%PYTHON_PATH%" -s "%~dp0server.py" --configurar-apache "%~1"
 call :religar_servico

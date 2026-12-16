@@ -29,7 +29,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
 # Versao do projeto (exibida no cabecalho das telas e gravada no JSON de cada formulario salvo)
-VERSAO = "2.6.2"
+VERSAO = "2.6.3"
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 # Pacotes instalados pelo install.bat ficam em <projeto>\lib (independe do usuario que roda o servico).
@@ -823,30 +823,58 @@ def ip_da_maquina():
     return None
 
 
-def configurar_url_publica():
-    """Usado pelo install.bat: se o url_publica do config.json aponta para localhost,
-    troca pelo IP desta maquina (mantendo protocolo, porta e caminho)."""
+def configurar_url_publica(apache_ok=False):
+    """Usado pelo install.bat.
+    - url_publica com localhost: troca pelo IP desta maquina.
+    - Com o Include do wkforms no httpd.conf (apache_ok): passa a publicar pelo Apache:
+      "host" 127.0.0.1 e url_publica http(s)://<servidor>/wkforms (tirando a porta do servico).
+    Sem o Include, o host e a porta do url_publica nao sao alterados (os paineis continuariam
+    apontando para um endereco que ainda nao funciona)."""
     caminho = os.path.join(BASE_DIR, "config.json")
     if not os.path.exists(caminho):
         print("config.json nao encontrado; nada a ajustar.")
         return 0
     with open(caminho, encoding="utf-8-sig") as f:
         cfg = json.load(f)
-    url = str(cfg.get("url_publica") or "http://localhost:%s" % cfg.get("porta", CONFIG_PADRAO["porta"]))
+    porta_servico = int(cfg.get("porta") or CONFIG_PADRAO["porta"])
+    url = str(cfg.get("url_publica") or "http://localhost/wkforms")
     u = urlparse(url)
-    if (u.hostname or "").lower() not in ("localhost", "127.0.0.1", "::1"):
-        print(f"url_publica mantida: {url}")
-        return 0
-    ip = ip_da_maquina()
-    if not ip:
-        print(f"Nao foi possivel descobrir o IP desta maquina. url_publica mantida: {url}")
-        return 0
-    porta = f":{u.port}" if u.port else ""
-    nova = f"{u.scheme or 'http'}://{ip}{porta}{u.path.rstrip('/')}"
-    cfg["url_publica"] = nova
-    gravar_atomico(caminho, json.dumps(cfg, ensure_ascii=False, indent=4) + "\n", "utf-8")
-    print(f"url_publica atualizada: {url}  ->  {nova}")
-    print("Se os usuarios acessam o servidor por outro IP ou nome, ajuste o url_publica no config.json.")
+    servidor = u.hostname or "localhost"
+    mudou = []
+    if servidor.lower() in ("localhost", "127.0.0.1", "::1"):
+        ip = ip_da_maquina()
+        if ip:
+            servidor = ip
+        else:
+            print("Nao foi possivel descobrir o IP desta maquina; ajuste o url_publica no config.json.")
+    porta = u.port
+    caminho_url = u.path.rstrip("/")
+    if apache_ok:
+        if porta == porta_servico:
+            porta = None  # apontava direto para o servico; agora vai pelo Apache
+        caminho_url = "/wkforms"
+        if str(cfg.get("host", "")) != "127.0.0.1":
+            mudou.append(f"host: {cfg.get('host', '(padrao)')}  ->  127.0.0.1")
+            cfg["host"] = "127.0.0.1"
+    nova = f"{u.scheme or 'http'}://{servidor}{f':{porta}' if porta else ''}{caminho_url}"
+    if nova != url:
+        mudou.append(f"url_publica: {url}  ->  {nova}")
+        cfg["url_publica"] = nova
+    if mudou:
+        gravar_atomico(caminho, json.dumps(cfg, ensure_ascii=False, indent=4) + "\n", "utf-8")
+        print("config.json atualizado:")
+        for m in mudou:
+            print("  " + m)
+        print("Se os usuarios acessam o weKnow por outro IP, nome ou https, ajuste o url_publica no config.json.")
+    else:
+        print(f"config.json mantido: host {cfg.get('host')}, url_publica {url}")
+    if apache_ok and mudou:
+        print("O wkforms passa a abrir por /wkforms/ no Apache: reinicie o Apache do weKnow se acabou de")
+        print("incluir o Include, e reinicie o servico (o install.bat faz isso se o servico estava rodando).")
+    elif str(cfg.get("host", "")) != "127.0.0.1" or u.port == porta_servico:
+        print("Host e porta do config.json mantidos ate o Include existir no httpd.conf.")
+        print("Depois de acrescentar o Include e reiniciar o Apache, rode o install.bat de novo: ele troca")
+        print('para "host": "127.0.0.1" e url_publica http://<servidor>/wkforms.')
     return 0
 
 
@@ -881,7 +909,7 @@ def configurar_apache(informado=None):
         print(f"  Copie {origem} para a pasta conf do Apache do weKnow,")
         print(f"  acrescente no final do httpd.conf a linha:  {linha}")
         print("  e reinicie o Apache. Ou rode de novo informando a pasta:  install.bat \"<pasta>\\Apache\\conf\"")
-        return 0
+        return False
     if len(achados) > 1:
         print("Mais de um Apache encontrado; usando o primeiro: " + " | ".join(achados))
     conf = achados[0]
@@ -920,7 +948,7 @@ def configurar_apache(informado=None):
         print(f"  Arquivo: {os.path.join(conf, 'httpd.conf')}")
         print(f"  Acrescente no final a linha:  {linha}")
         print("  e reinicie o Apache do weKnow. Sem isso, http://<servidor>/wkforms/ nao abre.")
-    return 0
+    return bool(includes)
 
 
 def gerar_xml_servico(destino):
@@ -961,5 +989,7 @@ if __name__ == "__main__":
         sys.exit(configurar_url_publica())
     if "--configurar-apache" in sys.argv:
         i = sys.argv.index("--configurar-apache")
-        sys.exit(configurar_apache(sys.argv[i + 1] if len(sys.argv) > i + 1 and sys.argv[i + 1].strip() else None))
+        apache_ok = configurar_apache(sys.argv[i + 1] if len(sys.argv) > i + 1 and sys.argv[i + 1].strip() else None)
+        print()
+        sys.exit(configurar_url_publica(apache_ok))
     main()
