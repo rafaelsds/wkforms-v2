@@ -64,7 +64,7 @@ O serviço escuta só em `127.0.0.1` e é publicado pelo **Apache do weKnow** em
    - **não** libere a porta 5600 no firewall: ela só é usada pelo Apache, na própria máquina;
    - atualizações do weKnow podem sobrescrever o `httpd.conf` ou a pasta `conf`: se `/wkforms/` parar de abrir depois de atualizar o weKnow, rode o `install.bat` de novo e confira a observação do `Include`;
    - se mudar a `porta` no `config.json`, rode o `install.bat` de novo para atualizar a cópia e reinicie o Apache.
-5. No weKnow, importe o arquivo `wkdata\5.2.240.wkdata` para criar os painéis de exemplo, na pasta **WK Forms v2**:
+5. No weKnow, importe o arquivo `wkdata\5.2.255.wkdata` para criar os painéis de exemplo, na pasta **WK Forms v2**:
    - **1 - Geração de Fórmulario**: tela de cadastro de formulários;
    - **2 - Cadastro Setor**: tela de registros do cadastro de setores;
    - **3 - Cadastro Meta Setor**: tela de registros das metas por setor.
@@ -164,7 +164,7 @@ O login depende de o wkforms ser aberto **pelo endereço do weKnow** (o cookie d
 - Se outra pessoa salvou nesse meio-tempo, o salvamento é recusado (HTTP 409) para não sobrescrever o trabalho dela.
 
 ## Exemplos incluídos
-Usados pelos painéis 2 e 3 do `wkdata\5.2.240.wkdata`:
+Usados pelos painéis 2 e 3 do `wkdata\5.2.255.wkdata`:
 - `20261127163043` **Cadastro de Setores**: `CD_SETOR` (código por SQL `max+1`, único) e `DS_SETOR`.
 - `20261127163023` **Metas por setor**: datas de início/fim do mês, setor vindo do Cadastro de Setores, tipo em lista fixa, valor decimal e ativo (checkbox).
 
