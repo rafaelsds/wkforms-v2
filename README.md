@@ -2,7 +2,7 @@
 
 Cadastro de formulários e registro de informações para o **weKnow**. As telas rodam num `iframe` dentro do painel do weKnow, e um serviço Python grava os arquivos no servidor.
 
-**Versão atual: 2.6.0** (definida em `VERSAO` no `server.py`; aparece discreta abaixo do título das telas e em `/api/status`).
+**Versão atual: 2.6.1** (definida em `VERSAO` no `server.py`; aparece discreta abaixo do título das telas e em `/api/status`).
 
 ```
 weKnow (painel DuckDB)                     Servidor
@@ -43,7 +43,7 @@ O serviço escuta só em `127.0.0.1` e é publicado pelo **Apache do weKnow** em
    ```
 
    **c) Manualmente:** copie a pasta `wkforms-v2` de outra máquina (ou do ZIP baixado pelo navegador em *Code → Download ZIP*) para `C:\Program Files\weKnow\`. Se baixou pelo navegador, libere os arquivos com `Get-ChildItem "C:\Program Files\weKnow\wkforms-v2" -Recurse | Unblock-File`.
-2. Rode o `install.bat` **como administrador**. Ele localiza o Python, instala o `duckdb` dentro do projeto (pasta `lib\`, que o serviço carrega independente do usuário que o executa) e, se o `url_publica` do `config.json` estiver com `localhost`, troca pelo IP desta máquina (ex.: `http://192.168.0.100/wkforms`). Por fim, prepara o Apache do weKnow (ver passo 4). Se os usuários acessam o weKnow por nome, outro IP ou `https://`, ajuste o `url_publica` à mão: deve ser o endereço do weKnow seguido de `/wkforms`.
+2. Rode o `install.bat` **como administrador**. Ele localiza o Python, instala o `duckdb` dentro do projeto (pasta `lib\`, que o serviço carrega independente do usuário que o executa; se o serviço estiver rodando, ele é parado durante a instalação e iniciado de novo no final; se o pip falhar mas o `duckdb` que já estava na `lib\` carregar, só avisa e segue) e, se o `url_publica` do `config.json` estiver com `localhost`, troca pelo IP desta máquina (ex.: `http://192.168.0.100/wkforms`). Por fim, prepara o Apache do weKnow (ver passo 4). Se os usuários acessam o weKnow por nome, outro IP ou `https://`, ajuste o `url_publica` à mão: deve ser o endereço do weKnow seguido de `/wkforms`.
    - Para conferir: logado no weKnow, abra `http://<servidor>/wkforms/api/status`. O item `duckdb` mostra a versão e a pasta carregada, ou o erro real; `python` e `usuario` mostram com qual Python e usuário o serviço está rodando. Sem login, o status mostra só a versão (`"login": false`). O console do `start.bat` também mostra isso ao iniciar.
 3. Rode o `instalar_servico.bat` **como administrador**. Ele instala e inicia o serviço do Windows **weKnow - wkforms-v2** (`services.msc`; nome interno `wkforms-v2`, usado em `sc` e `Stop-Service`). Para remover, rode `remover_servico.bat` como administrador. O `start.bat` serve só para testar numa janela, com o serviço parado (os dois usam a mesma porta).
    - Usa o [WinSW](https://github.com/winsw/winsw) (`wkforms-servico.exe`, licença MIT, já incluído no projeto) para rodar o `server.py` como serviço.
@@ -188,7 +188,7 @@ Usados pelos painéis 2 e 3 do `wkdata\5.2.240.wkdata`:
 {
   "id": "cad_metas",
   "descricao": "Metas por setor",
-  "versao": "2.6.0",
+  "versao": "2.6.1",
   "definicoes": { "porPagina": 0, "chavesUnicas": [["DT_INICIAL", "CD_SETOR", "TP_META"]] },
   "campos": [
     {
@@ -210,6 +210,7 @@ Usados pelos painéis 2 e 3 do `wkdata\5.2.240.wkdata`:
 
 ## Histórico de versões
 
+- **2.6.1**: `install.bat` para o serviço `wkforms-v2` enquanto instala o `duckdb` (o serviço prende o `lib\_duckdb.pyd` e o pip dava "Acesso negado") e o inicia de novo no final; se o pip falhar mas o `duckdb` já instalado carregar, avisa e segue a instalação (url_publica e Apache).
 - **2.6.0**: **login do weKnow**: a API só responde a quem está logado (cookie `access-token` validado no weKnow); o serviço passa a escutar só em `127.0.0.1` e é publicado pelo Apache do weKnow em `/wkforms/` (`apache/httpd_wkforms.conf`, copiado para o `Apache\conf` pelo `install.bat`, que também avisa se falta o `Include` no `httpd.conf`); gravações conferem a origem; sem CORS `*`. Instalações existentes: ver *Migração para a 2.6.0* em Atualização.
 - **2.5.0**: o wkforms passa a rodar como **serviço do Windows** pelo WinSW (incluído como `wkforms-servico.exe`), com reinício automático se o processo cair: `instalar_servico.bat` / `remover_servico.bat`, também usado no fim da atualização. A tarefa agendada (`ativar_inicializacao.bat` / `desativar_inicializacao.bat`) foi removida; em instalações antigas, o `instalar_servico.bat` remove a tarefa, e os dois `.bat` antigos podem ser apagados da pasta.
 - **2.4.3**: inicialização automática mais robusta: a tarefa sobe 1 minuto após o boot, sem o limite de 3 dias do `schtasks` e sem a restrição de bateria; o serviço tenta abrir a porta por até 2 minutos e grava a saída em `wkforms.log`. Rode o `ativar_inicializacao.bat` de novo para recriar a tarefa.
