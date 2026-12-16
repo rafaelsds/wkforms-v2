@@ -2,7 +2,7 @@
 
 Cadastro de formulários e registro de informações para o **weKnow**. As telas rodam num `iframe` dentro do painel do weKnow, e um serviço Python grava os arquivos no servidor.
 
-**Versão atual: 2.6.3** (definida em `VERSAO` no `server.py`; aparece discreta abaixo do título das telas e em `/api/status`).
+**Versão atual: 2.6.4** (definida em `VERSAO` no `server.py`; aparece discreta abaixo do título das telas e em `/api/status`).
 
 ```
 weKnow (painel DuckDB)                     Servidor
@@ -43,7 +43,7 @@ O serviço escuta só em `127.0.0.1` e é publicado pelo **Apache do weKnow** em
    ```
 
    **c) Manualmente:** copie a pasta `wkforms-v2` de outra máquina (ou do ZIP baixado pelo navegador em *Code → Download ZIP*) para `C:\Program Files\weKnow\`. Se baixou pelo navegador, libere os arquivos com `Get-ChildItem "C:\Program Files\weKnow\wkforms-v2" -Recurse | Unblock-File`.
-2. Rode o `install.bat` **como administrador**. Ele localiza o Python, instala o `duckdb` dentro do projeto (pasta `lib\`, que o serviço carrega independente do usuário que o executa; se o serviço estiver rodando, ele é parado durante a instalação e iniciado de novo no final; se o pip falhar mas o `duckdb` que já estava na `lib\` carregar, só avisa e segue) e, se o `url_publica` do `config.json` estiver com `localhost`, troca pelo IP desta máquina (ex.: `http://192.168.0.100/wkforms`). Por fim, prepara o Apache do weKnow (ver passo 4) e, se o `httpd.conf` já tiver o `Include` do wkforms, ajusta o `config.json` para publicar por `/wkforms/`: `"host": "127.0.0.1"` e `url_publica` `http://<servidor>/wkforms` (tirando a porta `:5600`, se estava nela). Sem o `Include`, host e porta ficam como estão, para os painéis não apontarem para um endereço que ainda não abre. Se os usuários acessam o weKnow por nome, outro IP ou `https://`, ajuste o `url_publica` à mão: deve ser o endereço do weKnow seguido de `/wkforms`.
+2. Rode o `install.bat` **como administrador**. Ele localiza o Python, instala o `duckdb` dentro do projeto (pasta `lib\`, que o serviço carrega independente do usuário que o executa; se o serviço estiver rodando, ele é parado durante a instalação e iniciado de novo no final; se o pip falhar mas o `duckdb` que já estava na `lib\` carregar, só avisa e segue) e, se o `url_publica` do `config.json` estiver com `localhost`, troca pelo IP desta máquina (ex.: `http://192.168.0.100/wkforms`). Se o `config.json` não existir, ele é criado com os valores padrão. Por fim, prepara o Apache do weKnow (ver passo 4) e, se o `httpd.conf` já tiver o `Include` do wkforms, ajusta o `config.json` para publicar por `/wkforms/`: `"host": "127.0.0.1"` e `url_publica` `http://<servidor>/wkforms` (tirando a porta `:5600`, se estava nela). Sem o `Include`, host e porta ficam como estão, para os painéis não apontarem para um endereço que ainda não abre. Se os usuários acessam o weKnow por nome, outro IP ou `https://`, ajuste o `url_publica` à mão: deve ser o endereço do weKnow seguido de `/wkforms`.
    - Para conferir: abra `http://<servidor>/wkforms/api/status` no navegador; ele mostra só a versão (`{"ok": true, "versao": ...}`), pois o wkforms não abre direto no navegador (ver [Login](#login)). Os detalhes (`duckdb` com versão e pasta carregada ou o erro real, `python` e `usuario` do serviço) aparecem no início do log `wkforms-servico.out.log` e no console do `start.bat`.
 3. Rode o `instalar_servico.bat` **como administrador**. Ele instala e inicia o serviço do Windows **weKnow - wkforms-v2** (`services.msc`; nome interno `wkforms-v2`, usado em `sc` e `Stop-Service`). Para remover, rode `remover_servico.bat` como administrador. O `start.bat` serve só para testar numa janela, com o serviço parado (os dois usam a mesma porta).
    - Usa o [WinSW](https://github.com/winsw/winsw) (`wkforms-servico.exe`, licença MIT, já incluído no projeto) para rodar o `server.py` como serviço.
@@ -190,7 +190,7 @@ Usados pelos painéis 2 e 3 do `wkdata\5.2.240.wkdata`:
 {
   "id": "cad_metas",
   "descricao": "Metas por setor",
-  "versao": "2.6.3",
+  "versao": "2.6.4",
   "definicoes": { "porPagina": 0, "chavesUnicas": [["DT_INICIAL", "CD_SETOR", "TP_META"]] },
   "campos": [
     {
@@ -212,6 +212,7 @@ Usados pelos painéis 2 e 3 do `wkdata\5.2.240.wkdata`:
 
 ## Histórico de versões
 
+- **2.6.4**: `install.bat` cria o `config.json` com os valores padrão quando ele não existe (com o IP desta máquina no `url_publica`), pois os SQLs dos painéis leem esse arquivo.
 - **2.6.3**: `install.bat` ajusta o `config.json` sozinho quando o `httpd.conf` já tem o `Include` do wkforms: `"host": "127.0.0.1"` e `url_publica` `http(s)://<servidor>/wkforms` (tira a porta do serviço). Sem o `Include`, mantém host e porta e avisa para rodar de novo depois.
 - **2.6.2**: **só dentro do weKnow**: com `somente_iframe` (padrão `true`), as telas e a API não abrem direto na barra do navegador, mesmo logado no weKnow; só dentro do iframe do weKnow (o navegador informa isso no cabeçalho `Sec-Fetch-Dest`). Direto, `/api/status` mostra só a versão. Removida a página inicial (`index.html`): ficam só `form.html` e `registro.html`. Os `.bat` passam a ser gravados no repositório com quebra de linha Windows (CRLF, via `.gitattributes`), também no ZIP do GitHub. Com LF o cmd podia se perder nos rótulos do `install.bat` e, por exemplo, iniciar o servidor no meio da instalação.
 - **2.6.1**: `install.bat` para o serviço `wkforms-v2` enquanto instala o `duckdb` (o serviço prende o `lib\_duckdb.pyd` e o pip dava "Acesso negado") e o inicia de novo no final; se o pip falhar mas o `duckdb` já instalado carregar, avisa e segue a instalação (url_publica e Apache).

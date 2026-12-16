@@ -29,7 +29,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
 # Versao do projeto (exibida no cabecalho das telas e gravada no JSON de cada formulario salvo)
-VERSAO = "2.6.3"
+VERSAO = "2.6.4"
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 # Pacotes instalados pelo install.bat ficam em <projeto>\lib (independe do usuario que roda o servico).
@@ -42,6 +42,9 @@ CONFIG_PADRAO = {
     "host": "127.0.0.1",
     "porta": 5600,
     "url_publica": "http://localhost/wkforms",
+    # Lidas pelos SQLs dos paineis do weKnow (altura do iframe), nao pelo server.py.
+    "altura_iframe": "calc(100vh - 110px)",
+    "altura_iframe_filtros": "calc(100vh - 160px)",
     "dir_formularios": "formularios",
     "dir_dados": "dados",
     "dir_backup": "backup",
@@ -831,11 +834,14 @@ def configurar_url_publica(apache_ok=False):
     Sem o Include, o host e a porta do url_publica nao sao alterados (os paineis continuariam
     apontando para um endereco que ainda nao funciona)."""
     caminho = os.path.join(BASE_DIR, "config.json")
-    if not os.path.exists(caminho):
-        print("config.json nao encontrado; nada a ajustar.")
-        return 0
-    with open(caminho, encoding="utf-8-sig") as f:
-        cfg = json.load(f)
+    criar = not os.path.exists(caminho)
+    if criar:
+        # os SQLs dos paineis leem o config.json (url_publica, altura_iframe): cria com os padroes
+        cfg = dict(CONFIG_PADRAO)
+        print("config.json nao encontrado: criando com os valores padrao.")
+    else:
+        with open(caminho, encoding="utf-8-sig") as f:
+            cfg = json.load(f)
     porta_servico = int(cfg.get("porta") or CONFIG_PADRAO["porta"])
     url = str(cfg.get("url_publica") or "http://localhost/wkforms")
     u = urlparse(url)
@@ -860,9 +866,9 @@ def configurar_url_publica(apache_ok=False):
     if nova != url:
         mudou.append(f"url_publica: {url}  ->  {nova}")
         cfg["url_publica"] = nova
-    if mudou:
+    if mudou or criar:
         gravar_atomico(caminho, json.dumps(cfg, ensure_ascii=False, indent=4) + "\n", "utf-8")
-        print("config.json atualizado:")
+        print("config.json criado:" if criar else "config.json atualizado:")
         for m in mudou:
             print("  " + m)
         print("Se os usuarios acessam o weKnow por outro IP, nome ou https, ajuste o url_publica no config.json.")
