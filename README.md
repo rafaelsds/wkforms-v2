@@ -69,7 +69,7 @@ O serviço escuta só em `127.0.0.1` e é publicado pelo **Apache do weKnow** em
    - **2 - Cadastro Setor**: tela de registros do cadastro de setores;
    - **3 - Cadastro Meta Setor**: tela de registros das metas por setor.
 
-   Os painéis abrem as telas pelo caminho relativo `/wkforms/` (o navegador usa o mesmo endereço do weKnow). Eles leem a altura do iframe do `config.json` em `C:\Program Files\weKnow\wkforms-v2\config.json`: se o wkforms estiver em outra pasta (ex.: `C:\Program Files\weKnow\Oficial\wkforms-v2`), ajuste esse caminho no SQL. Os SQLs desses painéis também estão na pasta `sql/` (`01_cadastro_formulario.sql`, `02_registros.sql` e `03_consultar_dados.sql`, este com um exemplo de leitura dos CSVs em outros painéis).
+   Os painéis abrem as telas pelo caminho relativo `/wkforms/` (o navegador usa o mesmo endereço do weKnow) e não leem o `config.json`. A altura do iframe vem do parâmetro `barraFiltros` do painel: `S` para painéis com a barra horizontal de filtros (`calc(100vh - 160px)`), senão `calc(100vh - 110px)`; ajuste os px no SQL se sobrar ou faltar espaço. Os SQLs desses painéis também estão na pasta `sql/` (`01_cadastro_formulario.sql`, `02_registros.sql` e `03_consultar_dados.sql`, este com um exemplo de leitura dos CSVs em outros painéis).
 
 > **HTTPS:** como o wkforms é publicado pelo Apache do weKnow, ele usa o mesmo protocolo. Os painéis usam o caminho relativo `/wkforms/`, então `http://` e `https://` funcionam sem configuração (o proxy de `/wkforms/` vale para as duas portas do Apache).
 
@@ -82,8 +82,8 @@ O serviço escuta só em `127.0.0.1` e é publicado pelo **Apache do weKnow** em
 | `somente_iframe` | `true` | as telas e a API só abrem dentro do iframe do weKnow; abertas direto na barra do navegador, respondem "Esta tela só abre dentro do weKnow" |
 | `weknow_url` | `http://127.0.0.1/weknow` | endereço da API do weKnow usado para validar a sessão. Deve ser o **mesmo weKnow** em que os usuários fazem login |
 | `origens_permitidas` | `[]` | endereços extras (ex.: `"https://weknow.empresa.com.br"`) aceitos em gravações, além do próprio endereço do wkforms |
-| `altura_iframe` | `calc(100vh - 110px)` | altura do iframe no weKnow para painéis **sem** barra de filtros: a altura da janela menos o cabeçalho e o rodapé do weKnow (ajuste os px se sobrar ou faltar espaço) |
-| `altura_iframe_filtros` | `calc(100vh - 160px)` | altura do iframe para painéis **com** a barra horizontal de filtros (desconta também essa barra). Usada no `sql/02_registros.sql` |
+| `altura_iframe` | `calc(100vh - 110px)` | usada só por SQLs de painéis anteriores à 2.6.5 (que liam o `config.json`); os SQLs atuais usam o parâmetro `barraFiltros` |
+| `altura_iframe_filtros` | `calc(100vh - 160px)` | idem, para painéis com barra de filtros |
 | `dir_formularios`, `dir_dados`, `dir_backup` | pastas locais | podem ser caminhos absolutos |
 | `dir_duckdb` | `../duckdb` | pasta onde o weKnow gera as bases `.duckdb` dos metadados (`C:\Program Files\weKnow\duckdb`), lida pelo **Id do metadado** |
 | `csv_delimitador` / `csv_encoding` | `;` / `utf-8-sig` | formato do CSV (abre direto no Excel) |

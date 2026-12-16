@@ -1,8 +1,14 @@
+{% if :barraFiltros = 'S'%}
+  {% set p_tamanho = 'calc(100vh - 160px)' %}
+{% else %}
+  {% set p_tamanho = 'calc(100vh - 110px)' %}
+{% endif %}
+
 -- weKnow / DuckDB: tela de REGISTROS de um formulario dentro de um iframe.
 -- :ID_FORM = id do formulario (parametro/filtro do weKnow). Ex.: '20261127163043'
--- Altura: "altura_iframe_filtros" (config.json) desconta tambem a barra de filtros do painel.
--- Se o painel NAO tiver barra de filtros, troque por altura_iframe.
--- Caminho relativo /wkforms/: o navegador usa o mesmo endereco do weKnow (ver README).
+-- Caminho relativo /wkforms/: o navegador usa o mesmo endereco do weKnow (IP, nome ou https),
+-- pois o Apache do weKnow publica o wkforms em /wkforms/ (ver README).
+-- Altura: parametro :barraFiltros do painel ('S' = painel com barra horizontal de filtros,
+-- desconta tambem essa barra). Ajuste os px se sobrar ou faltar espaco.
 SELECT '<iframe src="/wkforms/registro.html?id=' || :ID_FORM || '"'
-    || ' style="width:100%;height:' || altura_iframe_filtros || ';min-height:400px;border:0;display:block"></iframe>' AS content
-FROM read_json('C:\Program Files\weKnow\wkforms-v2\config.json');
+    || ' style="width:100%;height:{{getVar("p_tamanho")}};min-height:400px;border:0;display:block"></iframe>' AS content
