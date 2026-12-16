@@ -112,21 +112,9 @@ Atualiza só o código. O `config.json` e as pastas `formularios`, `dados`, `bac
    - O `Stop-Service` para o serviço antes da cópia (com ele rodando, o `wkforms-servico.exe` não pode ser sobrescrito). Se o serviço ainda não existir, não faz nada.
    - O `robocopy` só sobrescreve e acrescenta arquivos; nada que exista só no cliente é apagado.
    - O `instalar_servico.bat` recria e inicia o serviço. Em instalações antigas, remove também a tarefa agendada. No fim, ele pede uma tecla para fechar.
-2. Confira a versão em `http://<servidor>/wkforms/api/status` (antes da 2.6.0: `http://<servidor>:5600/api/status`) e dê **Ctrl+F5** na tela do weKnow para carregar o JS novo.
+2. Confira a versão em `http://<servidor>/wkforms/api/status` e dê **Ctrl+F5** na tela do weKnow para carregar o JS novo.
 
 Chaves novas do `config.json` não precisam ser copiadas: o `server.py` tem valores padrão para elas. Só rode o `install.bat` de novo se a versão nova pedir outro pacote Python.
-
-### Migração para a 2.6.0 (login do weKnow)
-
-A atualização não altera o `config.json`, então instalações anteriores continuam com o serviço aberto em `http://<servidor>:5600`. Com a 2.6.0, a API já passa a exigir login (`exigir_login` vale `true` mesmo sem estar no arquivo). Isso funciona nesse endereço antigo enquanto o wkforms estiver na mesma máquina do weKnow, porque o navegador envia o cookie do weKnow também para a porta 5600. Para fechar o acesso direto pela porta:
-
-1. Rode o `install.bat` como administrador: ele copia o `httpd_wkforms.conf` para a pasta `conf` do Apache e avisa se falta o `Include conf/httpd_wkforms.conf` no `httpd.conf`. Acrescente a linha, se for o caso, e reinicie o Apache (passo 4 da Instalação).
-2. Rode o `install.bat` de novo: com o `Include` presente, ele troca no `config.json` o `"host"` para `"127.0.0.1"`.
-3. Reinicie o serviço, se o `install.bat` não o reiniciou: `Restart-Service wkforms-v2`.
-4. Remova a regra do firewall que liberava a porta 5600, se houver.
-5. Nos painéis do weKnow, troque o SQL pelo de `sql/01_cadastro_formulario.sql` e `sql/02_registros.sql` (versão 2.6.5), que usam o caminho relativo `/wkforms/` em vez do `url_publica`, e confira as telas. A chave `url_publica` do `config.json` pode ser apagada depois.
-
-O login depende de o wkforms ser aberto **pelo endereço do weKnow** (o cookie da sessão só é enviado para ele). Se o wkforms rodar em **outra máquina**: aponte o `ProxyPass` da cópia em `Apache\conf\httpd_wkforms.conf` para ela, use `"host": "0.0.0.0"` com o firewall liberando a porta 5600 só para o IP do weKnow, e ajuste o `weknow_url` para o weKnow (ex.: `"http://192.168.0.100/weknow"`).
 
 ## Telas
 
@@ -224,6 +212,8 @@ Com `"exigir_login": true` (padrão), a API do wkforms só responde a quem está
 Com `"somente_iframe": true` (padrão), o wkforms **só abre dentro do weKnow**: se alguém colar o endereço de uma tela ou da API direto na barra do navegador (mesmo logado no weKnow), recebe *"Esta tela só abre dentro do weKnow"* (403). O navegador informa como a página está sendo aberta no cabeçalho `Sec-Fetch-Dest` (`document` na barra, `iframe` dentro do weKnow); Chrome, Edge e Firefox atuais enviam esse cabeçalho. Direto na barra, só o `/api/status` responde, com a versão. É uma barreira de uso, não de segurança: quem controla o navegador (DevTools, extensões, `curl`) consegue montar a requisição, e por isso o login continua sendo exigido em tudo.
 
 Limitação do weKnow: o logout **não** invalida o token no servidor; ele vale até expirar (cerca de 24 h). O mesmo vale para o wkforms.
+
+O login depende de o wkforms ser aberto **pelo endereço do weKnow** (o cookie da sessão só é enviado para ele). Se o wkforms rodar em **outra máquina**: aponte o `ProxyPass` da cópia em `Apache\conf\httpd_wkforms.conf` para ela, use `"host": "0.0.0.0"` com o firewall liberando a porta 5600 só para o IP do weKnow, e ajuste o `weknow_url` para o weKnow (ex.: `"http://192.168.0.100/weknow"`).
 
 ## Segurança
 - Mantenha `"host": "127.0.0.1"` e `"exigir_login": true`: o serviço fica acessível só pelo Apache do weKnow e só para usuários logados.
